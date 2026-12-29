@@ -6,8 +6,8 @@
 (function () {
   'use strict';
 
-  // Shown at the top right. On every update, put the same text here, in myGeotabData.js and in vehicleRecords.html.
-  var VERSION = 'Dec 29, 2026, 12:14 AM';
+  // Shown at the top right. On every update, put the same text here and in myGeotabData.js.
+  var VERSION = 'Dec 29, 2026, 12:21 AM';
   var PAGE_SIZE = 100;
   var SAVED_KEY = 'vr-saved-views';
   var files = window.vrDownloads;
@@ -614,18 +614,34 @@
   function note(text) { id('vr-demo').textContent = text; id('vr-demo').hidden = !text; }
   // Shows when this version was made, or which files are still from another version.
   function showVersion() {
-    var stamp = id('vr-version'), old = [];
-    if (!stamp) {
-      stamp = make('span', { id: 'vr-version', class: 'vr-muted', style: 'margin-left:auto' });
-      document.querySelector('#vehicleRecords .vr-header').appendChild(stamp);
-    }
-    if (stamp.getAttribute('data-version') !== VERSION) { old.push('vehicleRecords.html'); }
+    var old = [];
+    if (!window.vrStart) { old.push('vehicleRecords.html'); }
     if (window.vrDataVersion !== VERSION) { old.push('myGeotabData.js'); }
-    stamp.textContent = old.length ? 'Update not complete: ' + old.join(' and ') + (old.length > 1 ? ' do' : ' does') + ' not match vehicleRecords.js' : 'Last updated ' + VERSION;
+    id('vr-version').textContent = old.length ? 'Update not complete: ' + old.join(' and ') + (old.length > 1 ? ' do' : ' does') + ' not match vehicleRecords.js' : 'Last updated ' + VERSION;
+  }
+  // The page's frame is made here, not in vehicleRecords.html, so that file never needs to change.
+  function buildFrame() {
+    var root = id('vehicleRecords');
+    root.textContent = '';
+    [
+      make('header', { class: 'vr-header' }, [
+        make('h1', { class: 'vr-title', text: 'Vehicle Records' }),
+        make('nav', { class: 'vr-nav', 'aria-label': 'Views' }, [
+          make('button', { type: 'button', class: 'vr-tab', 'data-view': 'vehicles', text: 'Vehicles' }),
+          make('button', { type: 'button', class: 'vr-tab', 'data-view': 'records', text: 'All records' })
+        ]),
+        make('span', { id: 'vr-version', class: 'vr-muted', style: 'margin-left:auto' })
+      ]),
+      make('p', { id: 'vr-demo', class: 'vr-demo', hidden: true }),
+      make('main', { id: 'vr-main', class: 'vr-main' }),
+      make('p', { id: 'vr-status', class: 'vr-status', role: 'status', 'aria-live': 'polite' }),
+      make('dialog', { id: 'vr-dialog', class: 'vr-dialog', 'aria-labelledby': 'vr-dialog-title' })
+    ].forEach(function (part) { root.appendChild(part); });
   }
   function wire() {
     if (started) { return; }
     started = true;
+    buildFrame();
     showVersion();
     document.querySelectorAll('#vehicleRecords .vr-tab[data-view]').forEach(function (b) {
       b.addEventListener('click', function () { if (filters) { go(b.getAttribute('data-view')); } });
@@ -665,7 +681,7 @@
   }
 
   // MyGeotab looks for this exact name.
-  var insideMyGeotab = typeof window.geotab !== 'undefined';
+  var insideMyGeotab = window.vrStart ? window.vrStart.insideMyGeotab : typeof window.geotab !== 'undefined';
   window.geotab = window.geotab || {};
   window.geotab.addin = window.geotab.addin || {};
   window.geotab.addin.vehicleRecords = function () {
