@@ -7,7 +7,7 @@
   'use strict';
 
   // Shown at the top right. On every update, put the same text here and in myGeotabData.js.
-  var VERSION = 'Dec 29, 2026, 12:21 AM';
+  var VERSION = 'Dec 29, 2026, 12:34 AM';
   var PAGE_SIZE = 100;
   var SAVED_KEY = 'vr-saved-views';
   var files = window.vrDownloads;
@@ -544,14 +544,14 @@
     [
       make('div', { class: 'vr-record-head' }, [
         make('div', {}, [
-          make('div', { class: 'vr-muted', text: r.vendor ? 'Vendor' : 'Record' }),
-          make('h2', { class: 'vr-record-title', id: titleId, text: r.vendor || r.category }),
-          make('div', {}, [make('span', { class: 'vr-tag vr-tag-' + r.type, text: r.vendor ? r.category : r.type })])
+          make('div', { class: 'vr-muted', text: 'Vehicle' }),
+          make('h2', { class: 'vr-record-title', id: titleId, text: v.name }),
+          make('div', {}, [make('span', { class: 'vr-tag vr-tag-' + r.type, text: r.category })])
         ]),
         make('div', { class: 'vr-record-cost', text: money(r.cost, r.currency) })
       ]),
       make('dl', { class: 'vr-facts' }, [
-        r.vendor ? null : fact('Vendor', 'Not entered'), fact('Vehicle', v.name), fact('Date', showDate(r.date)), fact('Status', r.status), fact('Driver', r.driver),
+        fact('Vendor', r.vendor || 'Not entered'), fact('Date', showDate(r.date)), fact('Status', r.status), fact('Driver', r.driver),
         fact('Odometer', distance(r.odometer)), fact('Reference', r.reference), fact('Time', new Date(r.date).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: data.timeZone })),
         fact('Severity', ['', 'Possible', 'Minor', 'Major'][r.severity || 0]), fact('Place', map), fact('Details', r.notes)
       ]), viewer

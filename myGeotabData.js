@@ -9,7 +9,7 @@
  */
 (function () {
   'use strict';
-  window.vrDataVersion = 'Dec 29, 2026, 12:21 AM'; // Must match VERSION in vehicleRecords.js.
+  window.vrDataVersion = 'Dec 29, 2026, 12:34 AM'; // Must match VERSION in vehicleRecords.js.
   var LIMIT = 50000;
   var TIMEOUT = 90000;
   // Geotab's own collision rules, as found by the data check. The number is how serious it is.
