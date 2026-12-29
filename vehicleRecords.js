@@ -7,7 +7,10 @@
   'use strict';
 
   // Shown at the top right. On every update, put the same text here and in myGeotabData.js.
-  var VERSION = 'Dec 29, 2026, 12:34 AM';
+  var VERSION = 'Dec 29, 2026, 12:51 AM';
+  // Only these people can open the page inside MyGeotab. These are MyGeotab user ids: never put names or emails here.
+  // This keeps others out of the page only. What each person may see is still decided by MyGeotab.
+  var ALLOWED_USERS = ['b5A'];
   var PAGE_SIZE = 100;
   var SAVED_KEY = 'vr-saved-views';
   var files = window.vrDownloads;
@@ -668,8 +671,12 @@
     id('vr-main').textContent = '';
     id('vr-main').appendChild(waiting);
     note(''); say('');
-    window.vrLoadMyGeotab(api, groups, function (text) { waiting.textContent = text; }).then(function (loaded) {
+    Promise.resolve().then(function () { return window.vrMyUserId(api); }).then(function (who) {
+      if (ALLOWED_USERS.indexOf(who) < 0) { return null; } // Nothing is loaded for anyone else.
+      return window.vrLoadMyGeotab(api, groups, function (text) { waiting.textContent = text; });
+    }).then(function (loaded) {
       if (mine !== loadNumber) { return; } // A newer load has started.
+      if (!loaded) { filters = null; data = { vehicles: [], records: [] }; waiting.textContent = 'You don\u2019t have access to Vehicle Records.'; return; }
       use(loaded);
       note(loaded.warnings.join(' '));
     }).catch(function (error) {

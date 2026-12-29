@@ -9,7 +9,7 @@
  */
 (function () {
   'use strict';
-  window.vrDataVersion = 'Dec 29, 2026, 12:34 AM'; // Must match VERSION in vehicleRecords.js.
+  window.vrDataVersion = 'Dec 29, 2026, 12:51 AM'; // Must match VERSION in vehicleRecords.js.
   var LIMIT = 50000;
   var TIMEOUT = 90000;
   // Geotab's own collision rules, as found by the data check. The number is how serious it is.
@@ -40,6 +40,17 @@
       if (promise && promise.then) { promise.then(function (r) { if (r) { done(r); } }, reject); }
     });
   }
+
+  // The MyGeotab id of whoever is signed in. Fails if it can't be found, so the page stays closed.
+  window.vrMyUserId = async function (api) {
+    var name = (await getSession(api)).userName;
+    function isMe(u) { return String(u.name).toLowerCase() === String(name).toLowerCase(); }
+    // The search may be strict about capital letters, so the whole list is the second try.
+    var found = (await call(api, 'Get', { typeName: 'User', search: { name: name } }) || []).find(isMe) ||
+      (await call(api, 'Get', { typeName: 'User', resultsLimit: LIMIT }) || []).find(isMe);
+    if (!found) { throw new Error('MyGeotab did not say who is signed in'); }
+    return found.id;
+  };
 
   // Loads everything. progress(text) is called along the way.
   window.vrLoadMyGeotab = async function (api, groupFilter, progress) {
