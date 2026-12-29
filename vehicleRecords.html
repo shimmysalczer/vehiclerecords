@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Vehicle Records</title>
+  <!-- When a file changes, raise its ?v= number so browsers fetch the new copy. -->
+  <link rel="stylesheet" href="vehicleRecords.css?v=1">
+  <script src="demoData.js?v=1" defer></script>
+  <script src="downloads.js?v=1" defer></script>
+  <script src="myGeotabData.js?v=1" defer></script>
+  <script src="vehicleRecords.js?v=1" defer></script>
+</head>
+<body>
+  <!-- This id must stay "vehicleRecords": same as the file name and geotab.addin.vehicleRecords. -->
+  <div id="vehicleRecords" class="vr-page">
+    <header class="vr-header">
+      <h1 class="vr-title">Vehicle Records</h1>
+      <nav class="vr-nav" aria-label="Views">
+        <button type="button" class="vr-tab" data-view="vehicles">Vehicles</button>
+        <button type="button" class="vr-tab" data-view="records">All records</button>
+      </nav>
+    </header>
+    <p id="vr-demo" class="vr-demo" hidden>Demo: every vehicle, person, shop and cost here is made up.</p>
+    <main id="vr-main" class="vr-main"></main>
+    <p id="vr-status" class="vr-status" role="status" aria-live="polite"></p>
+    <dialog id="vr-dialog" class="vr-dialog" aria-labelledby="vr-dialog-title"></dialog>
+  </div>
+</body>
+</html>
