@@ -475,7 +475,7 @@
     ]));
     dialog.appendChild(make('div', { class: 'vr-split' }, [
       make('dl', { class: 'vr-facts', style: 'align-content:start' }, [
-        fact('Vendor', r.vendor), fact('Cost', money(r.cost, r.currency)), fact('Status', r.status), fact('Driver', r.driver),
+        fact('Vendor', r.vendor || 'Not entered'), fact('Cost', money(r.cost, r.currency)), fact('Status', r.status), fact('Driver', r.driver),
         fact('Odometer', distance(r.odometer)), fact('Reference', r.reference), fact('Time', new Date(r.date).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: data.timeZone })),
         fact('Severity', ['', 'Possible', 'Minor', 'Major'][r.severity || 0]), fact('Place', map), fact('Details', r.notes)
       ]), viewer

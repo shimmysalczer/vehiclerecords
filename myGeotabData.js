@@ -127,12 +127,14 @@
       var mine = jobsByOrder[o.id] || [];
       var what = unique(mine.map(function (j) { return (j.maintenanceType && j.maintenanceType.name) || j.description; })).join(', ') || 'Work order';
       var cost = o.totalCost || mine.reduce(function (t, j) { return t + (j.totalCosts || 0); }, 0);
-      var zone = zones[idOf(o.zone)];
+      // The work order's zone is taken to be its "Repair site", which the page shows as the vendor.
+      var zone = zones[idOf(o.zone)] || o.zone;
+      var site = (zone && zone.name) || '';
       var files = fileList((o.mediaFiles || []).concat.apply(o.mediaFiles || [], mine.map(function (j) { return j.mediaFiles || []; })));
       add('w', o, o.device, {
         type: /inspect/i.test(what) ? 'Inspection' : 'Service', category: what, date: o.completedDateTime || o.dateTime,
         cost: cost, currency: String(o.costCurrency || 'USD').toUpperCase(), odometer: distance(o.odometerReading),
-        status: o.completedDateTime ? 'Completed' : 'Open', reference: o.reference || '', place: zone ? zone.name : '',
+        status: o.completedDateTime ? 'Completed' : 'Open', reference: o.reference || '', vendor: site, place: site,
         notes: unique([o.notes].concat(mine.map(function (j) { return j.description; }), mine.map(function (j) { return j.notes; }))).join('. '),
         driver: '', files: files
       });
