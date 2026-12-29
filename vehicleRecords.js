@@ -6,6 +6,8 @@
 (function () {
   'use strict';
 
+  // Shown at the top right. On every update, put the same text here, in myGeotabData.js and in vehicleRecords.html.
+  var VERSION = 'Dec 29, 2026, 12:14 AM';
   var PAGE_SIZE = 100;
   var SAVED_KEY = 'vr-saved-views';
   var files = window.vrDownloads;
@@ -104,6 +106,7 @@
   var filters = null;
   var sorts = [{ key: 'date', dir: -1 }];
   var columns = DEFAULT_COLUMNS.slice();
+  var layout = 'split'; // or 'table'
   var page = 0;
   var vehicleSorts = [{ key: 'name', dir: 1 }];
   var vehicleText = '';
@@ -199,6 +202,45 @@
     return make('label', { class: 'vr-field ' + (className || '') }, [make('span', { text: label }), input]);
   }
 
+  // ---------- Split view: the list on the left, the chosen record on the right ----------
+  function recordPanes(showVehicle) {
+    var list = make('ul', { class: 'vr-list', 'aria-label': 'Records' });
+    var detail = make('section', { class: 'vr-detail', 'aria-label': 'Chosen record' });
+    var chosen = null;
+    function blank() {
+      chosen = null;
+      detail.textContent = '';
+      detail.appendChild(make('p', { class: 'vr-empty vr-muted', text: 'Choose a record on the left to see its vendor, details and invoice.' }));
+    }
+    function pick(r) {
+      // On a narrow screen the right side is hidden, so the record opens in a window instead.
+      if (!detail.offsetWidth) { openRecord(r); return; }
+      chosen = r;
+      list.querySelectorAll('button').forEach(function (b) {
+        if (b.getAttribute('data-id') === r.id) { b.setAttribute('aria-current', 'true'); } else { b.removeAttribute('aria-current'); }
+      });
+      detail.textContent = '';
+      detail.scrollTop = 0;
+      drawRecord(r, detail);
+    }
+    // The right side is only cleared when its record is no longer in the list, so an open invoice stays open.
+    function draw(rows) {
+      if (!chosen || rows.indexOf(chosen) < 0) { blank(); }
+      list.textContent = '';
+      list.scrollTop = 0;
+      rows.forEach(function (r) {
+        var about = [r.vendor ? r.category : '', showVehicle ? vehicleById[r.vehicleId].name : '', showDate(r.date)].filter(Boolean).join(' \u00B7 ');
+        list.appendChild(make('li', {}, [make('button', { type: 'button', 'data-id': r.id, 'aria-current': r === chosen ? 'true' : null, onclick: function () { pick(r); } }, [
+          make('span', { class: 'vr-list-name', text: r.vendor || r.category }),
+          make('span', { class: 'vr-num', text: money(r.cost, r.currency) }),
+          make('span', { class: 'vr-muted vr-list-about', text: about }),
+          r.file ? make('span', { class: 'vr-list-file', text: 'Invoice' }) : null
+        ])]));
+      });
+    }
+    return { root: make('div', { class: 'vr-panes' }, [list, detail]), draw: draw };
+  }
+
   // ---------- One vehicle and its timeline ----------
   var TIMELINE_TABS = {
     All: function () { return true; },
@@ -212,6 +254,7 @@
     var main = id('vr-main');
     var all = data.records.filter(function (r) { return r.vehicleId === v.id; }).sort(function (a, b) { return a.date < b.date ? 1 : -1; });
     var shown = all.filter(TIMELINE_TABS[tab]);
+    var panes = recordPanes(false);
     function fact(label, value) { return make('div', {}, [make('dt', { text: label }), make('dd', { text: value })]); }
     main.textContent = '';
     main.appendChild(button('\u2190 All vehicles', function () { go('vehicles'); }, 'vr-link'));
@@ -226,15 +269,9 @@
           renderVehicle(v, name); main.querySelector('[data-tab="' + name + '"]').focus();
         } });
       })),
-      shown.length ? make('ul', { class: 'vr-timeline' }, shown.map(function (r) {
-        return make('li', {}, [make('button', { type: 'button', onclick: function () { openRecord(r); } }, [
-          make('span', { text: showDate(r.date) }),
-          make('span', {}, [make('span', { class: 'vr-tag vr-tag-' + r.type, text: r.type })]),
-          make('span', {}, [make('strong', { text: r.category }), make('span', { class: 'vr-muted', text: '  ' + (r.vendor || r.place) + (r.file ? ', invoice attached' : '') })]),
-          make('span', { class: 'vr-num', text: money(r.cost, r.currency) })
-        ])]);
-      })) : make('p', { class: 'vr-empty', text: 'Nothing of this kind for this vehicle.' })
+      shown.length ? panes.root : make('p', { class: 'vr-empty', text: 'Nothing of this kind for this vehicle.' })
     ]));
+    panes.draw(shown);
     say(plural(shown.length, 'record') + ', total ' + money(sum(shown)));
   }
 
@@ -246,7 +283,8 @@
 
   function renderRecords() {
     var main = id('vr-main');
-    var results = make('section', { class: 'vr-card' });
+    var results = { bar: make('div', { class: 'vr-totals' }), table: make('div', {}), panes: recordPanes(true), foot: make('div', {}) };
+    var moreInUse = ['vehicle', 'group', 'driver', 'status', 'invoice', 'min', 'max'].some(function (key) { return filters[key] !== ''; });
     function changed() { page = 0; drawResults(results); }
     function select(label, key, options) {
       var input = make('select', { onchange: function (e) { filters[key] = e.target.value; changed(); } }, [make('option', { value: '', text: 'All' })].concat(options.map(function (o) {
@@ -269,7 +307,7 @@
     var views = savedViews();
     var viewPicker = make('select', { onchange: function (e) {
       var v = views[e.target.value]; if (!v) { return; }
-      filters = Object.assign(emptyFilters(), v.filters); sorts = v.sorts; columns = v.columns; page = 0; renderRecords(); say('Opened the view.');
+      filters = Object.assign(emptyFilters(), v.filters); sorts = v.sorts; columns = v.columns; layout = v.layout || layout; page = 0; renderRecords(); say('Opened the view.');
     } }, [make('option', { value: '', text: Object.keys(views).length ? 'Choose' : 'None saved yet' })].concat(Object.keys(views).map(function (n) { return make('option', { value: n, text: n }); })));
     var viewName = make('input', { type: 'text', maxlength: '60', placeholder: 'e.g. Inspections last year' });
 
@@ -278,27 +316,28 @@
       make('div', { class: 'vr-bar' }, [
         input('Search everything', 'text', 'search', 'vr-grow'),
         select('Type', 'kind', [['Service', 'All services'], ['Accident', 'All accidents'], ['Fuel', 'All fuel']].concat(same(unique(recs.filter(function (r) { return r.type !== 'Fuel'; }).map(function (r) { return r.category; }))))),
-        field('Quick dates', quick), input('From', 'from', 'date'), input('To', 'to', 'date')
+        select('Vendor', 'vendor', same(unique(recs.map(function (r) { return r.vendor; })))),
+        field('Quick dates', quick), input('From', 'from', 'date'), input('To', 'to', 'date'),
+        button('Clear filters', function () { filters = emptyFilters(); page = 0; renderRecords(); })
       ]),
-      make('div', { class: 'vr-bar' }, [
+      make('details', { open: moreInUse }, [make('summary', { text: 'More filters' }), make('div', { class: 'vr-bar', style: 'margin-top:12px' }, [
         select('Vehicle', 'vehicle', data.vehicles.map(function (v) { return [v.id, v.name]; })),
         select('Group', 'group', same(unique(data.vehicles.reduce(function (all, v) { return all.concat(v.groups); }, [])))),
         select('Driver', 'driver', same(unique(recs.map(function (r) { return r.driver; })))),
-        select('Vendor', 'vendor', same(unique(recs.map(function (r) { return r.vendor; })))),
         select('Status', 'status', same(unique(recs.map(function (r) { return r.status; })))),
         select('Invoice', 'invoice', [['yes', 'Has invoice'], ['no', 'No invoice']]),
-        input('Cost from', 'min', 'number', 'vr-short'), input('Cost to', 'max', 'number', 'vr-short'),
-        button('Clear filters', function () { filters = emptyFilters(); page = 0; renderRecords(); })
-      ]),
-      make('details', { style: 'margin-top:14px' }, [
+        input('Cost from', 'min', 'number', 'vr-short'), input('Cost to', 'max', 'number', 'vr-short')
+      ])]),
+      make('details', {}, [
         make('summary', { text: 'Columns and saved views' }),
+        make('p', { class: 'vr-muted', style: 'margin:10px 0 0', text: 'Columns are used in the table and in the Excel and CSV files.' }),
         columnPicker(results),
         make('div', { class: 'vr-bar', style: 'margin-top:12px' }, [
           field('Open a saved view', viewPicker), field('Save what you see as', viewName),
           button('Save view', function () {
             var name = viewName.value.trim();
             if (!name) { say('Type a name for the view first.'); viewName.focus(); return; }
-            var all = savedViews(); all[name] = { filters: filters, sorts: sorts, columns: columns };
+            var all = savedViews(); all[name] = { filters: filters, sorts: sorts, columns: columns, layout: layout };
             if (storeViews(all)) { renderRecords(); say('Saved "' + name + '" in this browser.'); }
           }),
           button('Delete chosen view', function () {
@@ -309,8 +348,26 @@
         ])
       ])
     ]));
-    main.appendChild(results);
+    main.appendChild(make('section', { class: 'vr-card' }, [results.bar, results.table, results.panes.root, results.foot]));
     drawResults(results);
+  }
+
+  var SORT_CHOICES = [['date', -1, 'Newest first'], ['date', 1, 'Oldest first'], ['cost', -1, 'Highest cost'], ['cost', 1, 'Lowest cost'], ['vendor', 1, 'Vendor A to Z'], ['vehicle', 1, 'Vehicle A to Z']];
+  function sortPicker(root) {
+    var now = sorts.length === 1 ? SORT_CHOICES.findIndex(function (s) { return s[0] === sorts[0].key && s[1] === sorts[0].dir; }) : -1;
+    var picker = make('select', { 'aria-label': 'Sort', class: 'vr-sort', onchange: function (e) {
+      var s = SORT_CHOICES[e.target.value]; if (!s) { return; }
+      sorts = [{ key: s[0], dir: s[1] }]; page = 0; drawResults(root); root.bar.querySelector('.vr-sort').focus();
+    } }, (now < 0 ? [make('option', { value: '', text: 'Sorted by column' })] : []).concat(SORT_CHOICES.map(function (s, i) { return make('option', { value: String(i), text: s[2] }); })));
+    picker.value = now < 0 ? '' : String(now);
+    return picker;
+  }
+  function layoutPicker(root) {
+    return make('span', { class: 'vr-switch', role: 'group', 'aria-label': 'Layout' }, [['split', 'Split view'], ['table', 'Table']].map(function (o) {
+      return make('button', { type: 'button', 'data-layout': o[0], 'aria-pressed': String(layout === o[0]), text: o[1], onclick: function () {
+        layout = o[0]; drawResults(root); root.bar.querySelector('[data-layout="' + o[0] + '"]').focus();
+      } });
+    }));
   }
 
   // Tick a column to show it. Drag it, or use the arrows, to change the order.
@@ -353,29 +410,36 @@
     var withFile = rows.filter(function (r) { return r.file; });
     var cols = columns.map(function (key) { return RECORD_COLUMNS.find(function (c) { return c.key === key; }); });
     var pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
-    root.textContent = '';
+    var pageRows = rows.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
+    var split = layout === 'split';
+    root.bar.textContent = ''; root.table.textContent = ''; root.foot.textContent = '';
+    root.panes.root.hidden = !split || !rows.length;
+    root.panes.draw(split ? pageRows : []);
     if (!rows.length) {
-      root.appendChild(make('p', { class: 'vr-empty', text: 'No records match. Try a wider date range or clear the filters.' }));
+      root.foot.appendChild(make('p', { class: 'vr-empty', text: 'No records match. Try a wider date range or clear the filters.' }));
       say('No records'); return;
     }
-    root.appendChild(table(rows.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE), cols, sorts, function (key, shift) {
-      sorts = nextSorts(sorts, key, shift); page = 0; drawResults(root); focusSort(root, key);
-    }, openRecord, function (r) { return 'Open ' + r.category + ', ' + vehicleById[r.vehicleId].name + ', ' + showDate(r.date); }));
+    if (!split) {
+      root.table.appendChild(table(pageRows, cols, sorts, function (key, shift) {
+        sorts = nextSorts(sorts, key, shift); page = 0; drawResults(root); focusSort(root.table, key);
+      }, openRecord, function (r) { return 'Open ' + r.category + ', ' + vehicleById[r.vehicleId].name + ', ' + showDate(r.date); }));
+    }
 
     var zipButton = button('Download ' + plural(withFile.length, 'invoice') + ' (ZIP)', function () { downloadZip(withFile, zipButton); });
     zipButton.disabled = !withFile.length;
     var prev = button('Previous', function () { page--; drawResults(root); }), next = button('Next', function () { page++; drawResults(root); });
     prev.disabled = page === 0; next.disabled = page >= pages - 1;
-    root.appendChild(make('div', { class: 'vr-totals' }, [
+    [
       make('span', {}, [make('strong', { text: plural(rows.length, 'record') })]),
       make('span', {}, [make('span', { text: 'Total ' }), make('strong', { text: money(sum(rows)) })]),
-      pages > 1 ? make('span', { class: 'vr-bar' }, [prev, make('span', { text: 'Page ' + (page + 1) + ' of ' + pages }), next]) : null,
       make('span', { class: 'vr-spacer' }),
+      sortPicker(root), layoutPicker(root),
       button('Excel', function () { files.save(files.xlsx(sheet(rows, cols)), 'vehicle_records.xlsx'); say('Excel file made.'); }),
       button('CSV', function () { files.save(files.csv(sheet(rows, cols)), 'vehicle_records.csv'); say('CSV file made.'); }),
       zipButton
-    ]));
-    root.appendChild(make('details', { style: 'margin-top:14px' }, [make('summary', { text: 'Totals by category and vehicle' }), summary(rows)]));
+    ].forEach(function (part) { root.bar.appendChild(part); });
+    if (pages > 1) { root.foot.appendChild(make('div', { class: 'vr-pages' }, [prev, make('span', { text: 'Page ' + (page + 1) + ' of ' + pages }), next])); }
+    root.foot.appendChild(make('details', {}, [make('summary', { text: 'Totals by category and vehicle' }), summary(rows)]));
     say('');
   }
 
@@ -463,38 +527,51 @@
   }
 
   // ---------- One record, with its invoice ----------
+  // In a window: used by the table, and by the split view on narrow screens.
   function openRecord(r) {
-    var dialog = id('vr-dialog'), v = vehicleById[r.vehicleId];
+    var dialog = id('vr-dialog');
+    dialog.textContent = '';
+    dialog.appendChild(make('div', { class: 'vr-dialog-close' }, [button('Close', function () { dialog.close(); })]));
+    drawRecord(r, dialog, 'vr-dialog-title');
+    dialog.showModal();
+  }
+  // Draws the record into the right side of the split view, or into the window.
+  function drawRecord(r, root, titleId) {
+    var v = vehicleById[r.vehicleId];
     function fact(label, value) { return value ? make('div', {}, [make('dt', { text: label }), make('dd', {}, [typeof value === 'string' ? document.createTextNode(value) : value])]) : null; }
     var map = r.lat === null ? null : make('a', { href: 'https://www.google.com/maps?q=' + r.lat + ',' + r.lng, target: '_blank', rel: 'noopener noreferrer', text: r.place + ' (open map)' });
     var viewer = make('div', {});
-    dialog.textContent = '';
-    dialog.appendChild(make('div', { class: 'vr-dialog-head' }, [
-      make('div', {}, [make('h2', { class: 'vr-h2', id: 'vr-dialog-title', text: r.category }), make('div', { class: 'vr-muted', text: v.name + ', ' + showDate(r.date) })]),
-      button('Close', function () { dialog.close(); })
-    ]));
-    dialog.appendChild(make('div', { class: 'vr-split' }, [
-      make('dl', { class: 'vr-facts', style: 'align-content:start' }, [
-        fact('Vendor', r.vendor || 'Not entered'), fact('Cost', money(r.cost, r.currency)), fact('Status', r.status), fact('Driver', r.driver),
+    [
+      make('div', { class: 'vr-record-head' }, [
+        make('div', {}, [
+          make('div', { class: 'vr-muted', text: r.vendor ? 'Vendor' : 'Record' }),
+          make('h2', { class: 'vr-record-title', id: titleId, text: r.vendor || r.category }),
+          make('div', {}, [make('span', { class: 'vr-tag vr-tag-' + r.type, text: r.vendor ? r.category : r.type })])
+        ]),
+        make('div', { class: 'vr-record-cost', text: money(r.cost, r.currency) })
+      ]),
+      make('dl', { class: 'vr-facts' }, [
+        r.vendor ? null : fact('Vendor', 'Not entered'), fact('Vehicle', v.name), fact('Date', showDate(r.date)), fact('Status', r.status), fact('Driver', r.driver),
         fact('Odometer', distance(r.odometer)), fact('Reference', r.reference), fact('Time', new Date(r.date).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: data.timeZone })),
         fact('Severity', ['', 'Possible', 'Minor', 'Major'][r.severity || 0]), fact('Place', map), fact('Details', r.notes)
       ]), viewer
-    ]));
+    ].forEach(function (part) { root.appendChild(part); });
+    if (viewerUrls) { viewerUrls.forEach(function (u) { URL.revokeObjectURL(u); }); }
+    viewerUrls = [];
     if (r.file) {
-      if (viewerUrls) { viewerUrls.forEach(function (u) { URL.revokeObjectURL(u); }); }
-      viewerUrls = [];
       r.files.forEach(function (file) {
         var box = make('div', {}, [make('p', { class: 'vr-nofile vr-muted', text: 'Opening the file\u2026' })]);
         viewer.appendChild(box);
         loadInvoice(r, file).then(function (bytes) {
+          if (!box.isConnected) { return; } // Another record was chosen while this file was loading.
           var kind = fileKind(bytes), blob = new Blob([bytes], { type: kind[1] }), url = URL.createObjectURL(blob);
           viewerUrls.push(url);
           box.textContent = '';
+          box.appendChild(make('p', {}, [button(kind[0] === 'pdf' ? 'Download invoice' : 'Download file', function () { files.save(blob, fileName(r, bytes)); }, 'vr-btn vr-primary')]));
           if (kind[0] === 'pdf') { box.appendChild(make('iframe', { class: 'vr-viewer', src: url, title: 'Invoice ' + r.reference })); }
           else if (kind[1].slice(0, 5) === 'image') { box.appendChild(make('img', { src: url, alt: 'Attached photo: ' + file.name, style: 'max-width:100%' })); }
           else if (kind[0] === 'mp4') { box.appendChild(make('video', { src: url, controls: true, style: 'max-width:100%' })); }
           else { box.appendChild(make('p', { class: 'vr-nofile', text: 'This kind of file can only be downloaded.' })); }
-          box.appendChild(make('p', {}, [button(kind[0] === 'pdf' ? 'Download invoice' : 'Download file', function () { files.save(blob, fileName(r, bytes)); }, 'vr-btn vr-primary')]));
         }).catch(function (error) {
           box.textContent = '';
           box.appendChild(make('p', { class: 'vr-nofile', text: 'This file could not be opened here. You can still open it from the work order in MyGeotab. Message for Claude: ' + error.message }));
@@ -503,7 +580,6 @@
     } else {
       viewer.appendChild(make('div', { class: 'vr-nofile vr-muted', text: r.type === 'Accident' ? 'No photos or documents are attached.' : 'No invoice is attached to this record.' }));
     }
-    dialog.showModal();
   }
 
   // ---------- Starting up ----------
@@ -536,9 +612,21 @@
     go(view);
   }
   function note(text) { id('vr-demo').textContent = text; id('vr-demo').hidden = !text; }
+  // Shows when this version was made, or which files are still from another version.
+  function showVersion() {
+    var stamp = id('vr-version'), old = [];
+    if (!stamp) {
+      stamp = make('span', { id: 'vr-version', class: 'vr-muted', style: 'margin-left:auto' });
+      document.querySelector('#vehicleRecords .vr-header').appendChild(stamp);
+    }
+    if (stamp.getAttribute('data-version') !== VERSION) { old.push('vehicleRecords.html'); }
+    if (window.vrDataVersion !== VERSION) { old.push('myGeotabData.js'); }
+    stamp.textContent = old.length ? 'Update not complete: ' + old.join(' and ') + (old.length > 1 ? ' do' : ' does') + ' not match vehicleRecords.js' : 'Last updated ' + VERSION;
+  }
   function wire() {
     if (started) { return; }
     started = true;
+    showVersion();
     document.querySelectorAll('#vehicleRecords .vr-tab[data-view]').forEach(function (b) {
       b.addEventListener('click', function () { if (filters) { go(b.getAttribute('data-view')); } });
     });

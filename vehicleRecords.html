@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Vehicle Records</title>
   <!-- When a file changes, raise its ?v= number so browsers fetch the new copy. -->
-  <link rel="stylesheet" href="vehicleRecords.css?v=1">
+  <link rel="stylesheet" href="vehicleRecords.css?v=2">
   <script src="demoData.js?v=1" defer></script>
   <script src="downloads.js?v=1" defer></script>
-  <script src="myGeotabData.js?v=2" defer></script>
-  <script src="vehicleRecords.js?v=2" defer></script>
+  <script src="myGeotabData.js?v=4" defer></script>
+  <script src="vehicleRecords.js?v=4" defer></script>
 </head>
 <body>
   <!-- This id must stay "vehicleRecords": same as the file name and geotab.addin.vehicleRecords. -->
@@ -20,6 +20,8 @@
         <button type="button" class="vr-tab" data-view="vehicles">Vehicles</button>
         <button type="button" class="vr-tab" data-view="records">All records</button>
       </nav>
+      <!-- The warning stays on screen unless vehicleRecords.js replaces it, so an old copy of that file is noticed. -->
+      <span id="vr-version" class="vr-muted" style="margin-left:auto" data-version="Dec 29, 2026, 12:14 AM">Update not complete: vehicleRecords.js is old</span>
     </header>
     <p id="vr-demo" class="vr-demo" hidden>Demo: every vehicle, person, shop and cost here is made up.</p>
     <main id="vr-main" class="vr-main"></main>
