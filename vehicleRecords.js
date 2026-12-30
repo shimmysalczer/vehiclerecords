@@ -7,13 +7,12 @@
   'use strict';
 
   // Shown at the top right. On every update, put the same text here and in myGeotabData.js.
-  var VERSION = 'Dec 30, 2026, 1:37 AM';
+  var VERSION = 'Dec 30, 2026, 1:46 AM';
   // Only these people can open the page inside MyGeotab. These are MyGeotab user ids: never put names or emails here.
   // This keeps others out of the page only. What each person may see is still decided by MyGeotab.
   var ALLOWED_USERS = ['b5A'];
   var PAGE_SIZE = 100;
   var SAVED_KEY = 'vr-saved-views';
-  var CHOSEN_KEY = 'vr-chosen-files';
   var files = window.vrDownloads;
   var data = { vehicles: [], records: [] };
   var vehicleById = {};
@@ -498,7 +497,6 @@
       { text: 'Total: ' + money(r.cost, r.currency), size: 18, y: 440, bold: true }
     ]));
   }
-  var MATCHED_BY = { '': 'By MyGeotab', name: 'By invoice number', you: 'Confirmed by you' };
   function downloadZip(rows, zipButton) {
     var out = [], used = {}, list = [], failed = 0;
     var tasks = rows.reduce(function (all, r) { return all.concat(r.files.map(function (file) { return { r: r, file: file }; })); }, []);
@@ -516,14 +514,14 @@
         while (used[name]) { name = base + '_' + n++ + end; }
         used[name] = true;
         out.push({ name: name, data: bytes });
-        list.push([name, vehicleById[r.vehicleId].name, r.day, r.category, r.vendor, r.cost, r.reference, MATCHED_BY[r.matched || '']]);
+        list.push([name, vehicleById[r.vehicleId].name, r.day, r.category, r.vendor, r.cost, r.reference]);
       }).catch(function () {
         failed++;
-        list.push(['COULD NOT BE DOWNLOADED', vehicleById[r.vehicleId].name, r.day, r.category, r.vendor, r.cost, r.reference, MATCHED_BY[r.matched || '']]);
+        list.push(['COULD NOT BE DOWNLOADED', vehicleById[r.vehicleId].name, r.day, r.category, r.vendor, r.cost, r.reference]);
       });
     }, Promise.resolve()).then(function () {
       if (failed === tasks.length) { throw new Error('none'); }
-      return files.xlsx([['File', 'Vehicle', 'Date', 'Category', 'Vendor', 'Cost', 'Reference', 'Matched']].concat(list)).arrayBuffer();
+      return files.xlsx([['File', 'Vehicle', 'Date', 'Category', 'Vendor', 'Cost', 'Reference']].concat(list)).arrayBuffer();
     }).then(function (excel) {
       out.push({ name: 'invoice_list.xlsx', data: new Uint8Array(excel) });
       files.save(files.zip(out), 'invoices.zip');
@@ -563,29 +561,10 @@
     ].forEach(function (part) { root.appendChild(part); });
     if (viewerUrls) { viewerUrls.forEach(function (u) { URL.revokeObjectURL(u); }); }
     viewerUrls = [];
-    function redraw() {
-      if (titleId) { root.close(); openRecord(r); } else { root.textContent = ''; drawRecord(r, root); }
-    }
-    if (r.matched === 'name') {
-      viewer.appendChild(make('p', { class: 'vr-demo', text: 'MyGeotab doesn\u2019t link this file to the work order. It was matched by the invoice number in its file name, so check that it\u2019s the right one.' }));
-    }
-    if (r.matched === 'you') {
-      viewer.appendChild(make('p', { class: 'vr-muted' }, [
-        make('span', { text: 'You confirmed this document. ' }),
-        button('Wrong document', function () { chooseFile(r, null); redraw(); }, 'vr-link')
-      ]));
-    }
     if (r.file) {
       r.files.forEach(function (file) { showFile(r, file, viewer); });
-    } else if (r.mayMissFile && looseFilesFor(r).length) {
-      suggestFile(r, viewer, redraw);
     } else {
       viewer.appendChild(make('div', { class: 'vr-nofile vr-muted', text: r.type === 'Accident' ? 'No photos or documents are attached.' : 'No invoice is attached to this record.' }));
-    }
-    if (data.checkFiles && r.id.charAt(0) === 'w') {
-      var checkBox = make('div', { style: 'margin-top:20px' });
-      checkBox.appendChild(button('Check where files are stored', function () { showFileCheck(r, checkBox); }));
-      root.appendChild(checkBox);
     }
   }
   // Opens one file and shows it, with a download button.
@@ -606,80 +585,6 @@
       box.textContent = '';
       box.appendChild(make('p', { class: 'vr-nofile', text: 'This file could not be opened here. You can still open it from the work order in MyGeotab. Message for Claude: ' + error.message }));
     });
-  }
-
-  // ---------- Documents that MyGeotab keeps without linking them to their work order ----------
-  // The user confirms which one belongs. The choice is kept in this browser only, as MyGeotab ids.
-  function chosenFiles() { try { return JSON.parse(localStorage.getItem(CHOSEN_KEY)) || {}; } catch (e) { return {}; } }
-  function attachFile(r, file) {
-    r.files = file ? [file] : [];
-    r.file = file || null;
-    r.matched = file ? 'you' : '';
-  }
-  function chooseFile(r, file) {
-    var all = chosenFiles();
-    if (file) { all[r.id] = file.id; } else { delete all[r.id]; }
-    attachFile(r, file);
-    try { localStorage.setItem(CHOSEN_KEY, JSON.stringify(all)); } catch (e) { say('This browser can\u2019t remember the choice, so it lasts until you refresh.'); }
-  }
-  // How long before or after the work order a file was added, in milliseconds. The nearest moment counts.
-  function timeApart(r, file) {
-    return r.moments.reduce(function (best, moment) {
-      var ms = new Date(file.date) - new Date(moment);
-      return !isNaN(ms) && Math.abs(ms) < Math.abs(best) ? ms : best;
-    }, Infinity);
-  }
-  // Files no other record has, closest in time first.
-  function looseFilesFor(r) {
-    var taken = {};
-    data.records.forEach(function (other) { other.files.forEach(function (f) { if (f.id) { taken[f.id] = true; } }); });
-    return (data.looseFiles || []).filter(function (f) { return !taken[f.id]; }).sort(function (a, b) {
-      var x = Math.abs(timeApart(r, a)), y = Math.abs(timeApart(r, b));
-      return x === y ? 0 : x - y;
-    });
-  }
-  function timeWords(ms) {
-    if (!isFinite(ms)) { return 'at an unknown time'; }
-    var minutes = Math.round(Math.abs(ms) / 60000);
-    if (minutes < 2) { return 'at the same time as this work order'; }
-    var size = minutes < 120 ? plural(minutes, 'minute') : (minutes < 2880 ? plural(Math.round(minutes / 60), 'hour') : plural(Math.round(minutes / 1440), 'day'));
-    return size + (ms < 0 ? ' before' : ' after') + ' this work order';
-  }
-  function suggestFile(r, root, onChosen) {
-    var choices = looseFilesFor(r), at = 0, box = make('div', {});
-    root.appendChild(box);
-    function show() {
-      var file = choices[at];
-      box.textContent = '';
-      box.appendChild(make('div', { class: 'vr-demo' }, [
-        make('strong', { text: 'Is this the invoice for this work order?' }),
-        make('div', { text: 'MyGeotab doesn\u2019t say which document belongs here. This one was added ' + timeWords(timeApart(r, file)) + '.' }),
-        make('div', { text: 'File name: ' + file.name + ' (' + (at + 1) + ' of ' + choices.length + ')' }),
-        make('div', { class: 'vr-bar', style: 'margin-top:10px' }, [
-          button('Yes, this is it', function () { chooseFile(r, file); onChosen(); }, 'vr-btn vr-primary'),
-          choices.length > 1 ? button('No, show the next one', function () { at = (at + 1) % choices.length; show(); }) : null
-        ])
-      ]));
-      showFile(r, file, box);
-    }
-    show();
-  }
-
-  // Shows the report from data.checkFiles, ready to copy and send to Claude.
-  function showFileCheck(r, box) {
-    var report = make('textarea', { readonly: true, rows: '14', 'aria-label': 'File check report', style: 'width:100%;font:13px/1.4 Consolas,monospace' });
-    var said = make('p', { class: 'vr-muted', role: 'status', text: 'Checking. This can take a minute\u2026' });
-    box.textContent = '';
-    box.appendChild(said);
-    data.checkFiles(r.id.slice(1)).then(function (text) {
-      report.value = text;
-      said.textContent = 'Done. Copy the report and send it to Claude.';
-      box.appendChild(report);
-      box.appendChild(button('Copy report', function () {
-        report.focus(); report.select();
-        said.textContent = document.execCommand('copy') ? 'Copied. Paste it to Claude.' : 'Press Ctrl + C to copy.';
-      }, 'vr-btn vr-primary'));
-    }).catch(function (error) { said.textContent = 'The check did not work. Message for Claude: ' + ((error && error.message) || error); });
   }
 
   // ---------- Starting up ----------
@@ -707,12 +612,6 @@
       if ((r.type === 'Service' || r.type === 'Inspection') && r.date > v.last) { v.last = r.date; }
       if (r.type === 'Accident') { v.accidents++; }
       if (r.day.slice(0, 4) === year) { v.costThisYear += r.cost || 0; }
-    });
-    // Documents confirmed earlier. A file MyGeotab links by itself always comes first.
-    var chosen = chosenFiles();
-    data.records.forEach(function (r) {
-      var file = r.mayMissFile && chosen[r.id] && (data.looseFiles || []).find(function (f) { return f.id === chosen[r.id]; });
-      if (file) { attachFile(r, file); }
     });
     filters = filters || emptyFilters();
     go(view);

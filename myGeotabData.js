@@ -4,12 +4,12 @@
  * It uses the login of whoever is signed in, so people only see what their account may see.
  *
  * Geotab types read: Device, Group, User, Zone, MediaFile, MaintenanceWorkOrder, MaintenanceWorkOrderJob,
- * FillUp, DVIRLog, Rule, ExceptionEvent, LogRecord.
- * The two Maintenance types are NOT in Geotab's public reference, so Geotab may change them.
+ * DocumentScanning, FillUp, DVIRLog, Rule, ExceptionEvent, LogRecord.
+ * DocumentScanning and the two Maintenance types are NOT in Geotab's public reference, so Geotab may change them.
  */
 (function () {
   'use strict';
-  window.vrDataVersion = 'Dec 30, 2026, 1:37 AM'; // Must match VERSION in vehicleRecords.js.
+  window.vrDataVersion = 'Dec 30, 2026, 1:46 AM'; // Must match VERSION in vehicleRecords.js.
   var LIMIT = 50000;
   var TIMEOUT = 90000;
   // Geotab's own collision rules, as found by the data check. The number is how serious it is.
@@ -52,33 +52,6 @@
     return found.id;
   };
 
-  // MyGeotab's AI reader keeps the document but does not link it to the work order it makes (creationMethod 2).
-  // Such a file is matched only when its name holds the work order's reference, and nothing else fits.
-  function matchLooseFiles(orders, jobs, media) {
-    var used = {}, claims = {}, found = {};
-    orders.concat(jobs).forEach(function (x) { (x.mediaFiles || []).forEach(function (m) { used[idOf(m)] = true; }); });
-    function clean(text) { return ' ' + String(text || '').toLowerCase().replace(/\.[a-z0-9]{2,5}$/, '').replace(/[^a-z0-9]+/g, ' ').trim() + ' '; }
-    var loose = Object.keys(media).filter(function (key) { return !used[key]; }).map(function (key) {
-      var m = media[key], name = m.name || (m.metaData && m.metaData.name) || '';
-      return { id: key, words: clean(name), same: name + '|' + (m.metaData && m.metaData.size), date: String(m.fromDate || '') };
-    });
-    orders.forEach(function (o) {
-      // The dot is there so that clean() can't take the end of a reference for a file ending.
-      var reference = clean(String(o.reference || '') + '.pdf');
-      if (reference.trim().length < 3 || !/\d/.test(reference)) { return; }
-      claims[reference] = (claims[reference] || 0) + 1;
-      if (Number(o.creationMethod) !== 2 || (o.mediaFiles || []).length || jobs.some(function (j) { return idOf(j.workOrder) === o.id && (j.mediaFiles || []).length; })) { return; }
-      var fits = loose.filter(function (f) { return f.words.indexOf(reference) >= 0; });
-      // The same document uploaded twice counts as one: the newest copy is used.
-      if (!fits.length || fits.some(function (f) { return f.same !== fits[0].same; })) { return; }
-      fits.sort(function (a, b) { return a.date < b.date ? 1 : -1; });
-      found[o.id] = { reference: reference, fileId: fits[0].id };
-    });
-    // Two work orders with the same reference: it is not clear whose file it is, so neither gets it.
-    Object.keys(found).forEach(function (key) { if (claims[found[key].reference] > 1) { delete found[key]; } });
-    return found;
-  }
-
   // Loads everything. progress(text) is called along the way.
   window.vrLoadMyGeotab = async function (api, groupFilter, progress) {
     var warnings = [];
@@ -115,6 +88,8 @@
     var media = byId(await get('the list of files', 'MediaFile'));
     var orders = await get('work orders', 'MaintenanceWorkOrder');
     var jobs = await get('work order jobs', 'MaintenanceWorkOrderJob');
+    // Documents read by MyGeotab's AI are not in a work order's own file list. This says which work order each belongs to.
+    var scans = await get('documents read by AI', 'DocumentScanning', { entityType: 'WorkOrder', fromDate: '2020-01-01T00:00:00.000Z' });
     var fills = await get('fuel fill-ups', 'FillUp', { fromDate: since, toDate: until });
     var dvirs = await get('driver inspection reports', 'DVIRLog', { fromDate: since, toDate: until });
 
@@ -162,12 +137,12 @@
     // Work orders, each joined with its jobs.
     var jobsByOrder = {};
     jobs.forEach(function (j) { var key = idOf(j.workOrder); (jobsByOrder[key] = jobsByOrder[key] || []).push(j); });
-    var matched = matchLooseFiles(orders, jobs, media);
-    var linked = {};
-    orders.concat(jobs).forEach(function (x) { (x.mediaFiles || []).forEach(function (m) { linked[idOf(m)] = true; }); });
-    Object.keys(matched).forEach(function (key) { linked[matched[key].fileId] = true; });
-    var looseFiles = Object.keys(media).filter(function (key) { return !linked[key]; }).map(function (key) {
-      return { id: key, name: media[key].name || 'file', date: media[key].fromDate };
+    var scannedFor = {}, haveMedia = Object.keys(media).length > 0;
+    scans.forEach(function (s) {
+      var fileId = idOf(s.mediaFile);
+      if (!fileId || (haveMedia && !media[fileId])) { return; } // The document has been deleted since.
+      var orderId = s.entityId || idOf(s.workOrder);
+      (scannedFor[orderId] = scannedFor[orderId] || []).push(fileId);
     });
     orders.forEach(function (o) {
       var mine = jobsByOrder[o.id] || [];
@@ -176,16 +151,13 @@
       // The work order's zone is taken to be its "Repair site", which the page shows as the vendor.
       var zone = zones[idOf(o.zone)] || o.zone;
       var site = (zone && zone.name) || '';
-      var files = fileList((o.mediaFiles || []).concat.apply(o.mediaFiles || [], mine.map(function (j) { return j.mediaFiles || []; })));
+      var files = fileList((o.mediaFiles || []).concat.apply(o.mediaFiles || [], mine.map(function (j) { return j.mediaFiles || []; })).concat(scannedFor[o.id] || []));
       add('w', o, o.device, {
         type: /inspect/i.test(what) ? 'Inspection' : 'Service', category: what, date: o.completedDateTime || o.dateTime,
         cost: cost, currency: String(o.costCurrency || 'USD').toUpperCase(), odometer: distance(o.odometerReading),
         status: o.completedDateTime ? 'Completed' : 'Open', reference: o.reference || '', vendor: site, place: site,
         notes: unique([o.notes].concat(mine.map(function (j) { return j.description; }), mine.map(function (j) { return j.notes; }))).join('. '),
-        driver: '', files: matched[o.id] ? fileList([matched[o.id].fileId]) : files, matched: matched[o.id] ? 'name' : '',
-        // For a work order made by the AI reader with no file: the page may suggest a loose one.
-        mayMissFile: Number(o.creationMethod) === 2 && !files.length && !matched[o.id],
-        moments: [o.dateTime, o.updatedDate].concat(mine.map(function (j) { return j.triggeredDate; })).filter(Boolean)
+        driver: '', files: files
       });
     });
 
@@ -230,8 +202,7 @@
 
     return {
       vehicles: vehicles, records: records, warnings: warnings, distanceUnit: metric ? 'km' : 'mi',
-      timeZone: (me && me.timeZoneId) || undefined, since: since, loadFile: function (file) { return download(api, file); },
-      looseFiles: looseFiles, checkFiles: function (orderId) { return checkFiles(api, orderId); }
+      timeZone: (me && me.timeZoneId) || undefined, since: since, loadFile: function (file) { return download(api, file); }
     };
   };
 
@@ -251,124 +222,6 @@
     } catch (e) { /* no location available */ }
   }
 
-  // ---------- File check: finds out where a work order's documents are stored ----------
-  // Read only. The report has field names, ids and kinds of values. Names, notes, costs and file names are left out.
-  var SAFE_FIELDS = /^(id|mediaType|fileType|contentType|extension|type|status|state|source|solutionId|origin|version|creationMethod)$/i;
-  function describe(key, value) {
-    if (value === null || value === undefined || value === '') { return 'empty'; }
-    if (typeof value === 'boolean') { return String(value); }
-    var text = String(value);
-    if (SAFE_FIELDS.test(key) && /^[\w.\/-]{1,60}$/.test(text)) { return text; }
-    if (typeof value === 'number') { return 'number'; }
-    if (/^([a-z][0-9A-F]{1,16}|a[\w-]{22}|[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i.test(text)) { return 'id ' + text; }
-    if (/^\d{4}-\d\d-\d\dT/.test(text)) { return 'date'; }
-    if (/^https?:/i.test(text)) { return 'web address'; }
-    var ending = text.match(/\.(pdf|jpe?g|png|gif|webp|heic|tiff?|docx?|xlsx?)$/i);
-    return ending ? 'file name ending in ' + ending[0] : 'text, ' + text.length + ' characters';
-  }
-  function outline(lines, path, key, value) {
-    if (lines.length >= 60) { return; }
-    // Some fields hold a whole object written as text.
-    if (typeof value === 'string' && /^\s*[{[]/.test(value)) {
-      try { value = JSON.parse(value); path += ' (written as text)'; } catch (e) { /* ordinary text */ }
-    }
-    if (Array.isArray(value)) {
-      lines.push(path + ': list of ' + value.length);
-      value.slice(0, 3).forEach(function (item, i) { outline(lines, path + '[' + i + ']', key, item); });
-    } else if (value && typeof value === 'object') {
-      Object.keys(value).forEach(function (k) { outline(lines, path + '.' + k, k, value[k]); });
-    } else { lines.push(path + ': ' + describe(key, value)); }
-  }
-  // Long ids are a GUID in short form. A link may use the long form, so every way of writing it is searched for.
-  function idForms(short) {
-    var forms = [short];
-    try {
-      var raw = atob(short.slice(1).replace(/-/g, '+').replace(/_/g, '/') + '==');
-      if (/^a/.test(short) && raw.length === 16) {
-        [[3, 2, 1, 0, 5, 4, 7, 6, 8, 9, 10, 11, 12, 13, 14, 15], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]].forEach(function (order) {
-          var hex = order.map(function (i) { return ('0' + raw.charCodeAt(i).toString(16)).slice(-2); }).join('');
-          forms.push(hex, hex.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5'));
-        });
-      }
-    } catch (e) { /* a short id: only one form */ }
-    return forms.map(function (f) { return f.toLowerCase(); });
-  }
-  function mentions(thing, ids) {
-    var text = JSON.stringify(thing).toLowerCase();
-    return ids.some(function (one) { return idForms(one).some(function (form) { return text.indexOf(form) >= 0; }); });
-  }
-  function errorText(error) {
-    return String((error && ((error.name || '') + ' ' + (error.message || ''))) || error).replace(/\S+@\S+/g, '[hidden]').trim().slice(0, 140);
-  }
-  // How far apart two moments are, without saying when they were.
-  function gap(a, b) {
-    var minutes = Math.round((new Date(a) - new Date(b)) / 60000);
-    if (isNaN(minutes) || Math.abs(minutes) > 5256000) { return 'unknown'; }
-    var size = Math.abs(minutes);
-    return (size < 120 ? size + ' minutes' : (size < 2880 ? Math.round(size / 60) + ' hours' : Math.round(size / 1440) + ' days')) + (minutes < 0 ? ' before' : ' after');
-  }
-  async function checkFiles(api, orderId) {
-    var report = ['FILE CHECK 2 for work order ' + orderId];
-    function show(title, thing) { var lines = []; outline(lines, title, '', thing); report.push.apply(report, lines); }
-    async function read(typeName, search) {
-      var params = { typeName: typeName, resultsLimit: LIMIT };
-      if (search) { params.search = search; }
-      try { return { rows: await call(api, 'Get', params) || [] }; } catch (error) { return { rows: [], error: errorText(error) }; }
-    }
-    function filesOf(x) { return (x.mediaFiles || []).map(idOf); }
-    var orders = (await read('MaintenanceWorkOrder')).rows;
-    var order = orders.find(function (o) { return o.id === orderId; });
-    if (!order) { return report.concat('The work order was not found.').join('\n'); }
-    var allJobs = (await read('MaintenanceWorkOrderJob')).rows;
-    var jobs = allJobs.filter(function (j) { return idOf(j.workOrder) === orderId; });
-    var ids = [orderId].concat(jobs.map(function (j) { return j.id; }));
-
-    report.push('', '--- This work order');
-    report.push('creationMethod: ' + order.creationMethod + ', files on the order: ' + filesOf(order).length + ', files on its jobs: ' + jobs.reduce(function (n, j) { return n + filesOf(j).length; }, 0));
-    // Asking for one work order by its id can give more than the full list does.
-    var alone = await read('MaintenanceWorkOrder', { id: orderId });
-    var single = alone.rows.find(function (o) { return o.id === orderId; });
-    report.push('Asked for alone: ' + (single ? 'files ' + filesOf(single).length + ', extra fields: ' + (Object.keys(single).filter(function (k) { return !(k in order); }).join(', ') || 'none') : 'nothing came back ' + (alone.error || '')));
-
-    report.push('', '--- All work orders, by how they were made');
-    var ways = {};
-    orders.forEach(function (o) {
-      var way = ways[o.creationMethod] = ways[o.creationMethod] || { all: 0, withFile: 0 };
-      way.all++;
-      if (filesOf(o).length) { way.withFile++; }
-    });
-    Object.keys(ways).forEach(function (k) { report.push('creationMethod ' + k + ': ' + ways[k].all + ' work orders, ' + ways[k].withFile + ' with a file'); });
-
-    var media = await read('MediaFile');
-    var used = unique(orders.concat(allJobs).reduce(function (all, x) { return all.concat(filesOf(x)); }, []));
-    var loose = media.rows.filter(function (m) { return used.indexOf(m.id) < 0; });
-    report.push('', '--- Files: ' + media.rows.length + ' in total, ' + (media.rows.length - loose.length) + ' on a work order or job, ' + loose.length + ' not on any' + (media.error ? ', error: ' + media.error : ''));
-    report.push('On a work order but missing from the list of files: ' + used.filter(function (one) { return !media.rows.some(function (m) { return m.id === one; }); }).length);
-    var normal = media.rows.find(function (m) { return used.indexOf(m.id) >= 0; });
-    if (normal) { report.push('', '--- A normal file, to compare'); show('normal', normal); }
-
-    // Closest in time first, because the document was uploaded around when the work order was made.
-    var moments = [order.dateTime, order.updatedDate, order.completedDateTime].concat(jobs.map(function (j) { return j.triggeredDate; }), jobs.map(function (j) { return j.updateDate; })).filter(Boolean);
-    function distanceTo(m) {
-      return Math.min.apply(null, moments.map(function (t) { var d = Math.abs(new Date(m.fromDate) - new Date(t)); return isNaN(d) ? Infinity : d; }));
-    }
-    loose.sort(function (a, b) {
-      var linkA = mentions(a, ids), linkB = mentions(b, ids);
-      if (linkA !== linkB) { return linkA ? -1 : 1; }
-      var x = distanceTo(a), y = distanceTo(b);
-      return x === y ? 0 : x - y;
-    });
-    report.push('', '--- Files not on any work order, most likely first');
-    for (var i = 0; i < Math.min(loose.length, 8); i++) {
-      var m = loose[i];
-      report.push('', 'FILE ' + (i + 1) + ' mentions this work order: ' + (mentions(m, ids) ? 'YES' : 'no') + ', same vehicle: ' + (idOf(m.device) === idOf(order.device) ? 'YES' : 'no'));
-      report.push('file date is ' + gap(m.fromDate, order.dateTime) + ' the work order date, ' + gap(m.fromDate, order.updatedDate) + ' its last change');
-      show('file' + (i + 1), m);
-      try { report.push('opens: yes, ' + (await download(api, { id: m.id })).length + ' bytes'); }
-      catch (error) { report.push('opens: no, ' + errorText(error)); }
-    }
-    return report.join('\n');
-  }
   // Gets one attached file as bytes. The session only ever goes back to the MyGeotab site the page is already on.
   // Geotab does not publish the exact request for this method; this follows its general JSON-RPC format.
   async function download(api, file) {
