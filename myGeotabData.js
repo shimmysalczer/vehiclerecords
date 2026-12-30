@@ -9,7 +9,7 @@
  */
 (function () {
   'use strict';
-  window.vrDataVersion = 'Dec 30, 2026, 1:23 AM'; // Must match VERSION in vehicleRecords.js.
+  window.vrDataVersion = 'Dec 30, 2026, 1:33 AM'; // Must match VERSION in vehicleRecords.js.
   var LIMIT = 50000;
   var TIMEOUT = 90000;
   // Geotab's own collision rules, as found by the data check. The number is how serious it is.
@@ -51,6 +51,33 @@
     if (!found) { throw new Error('MyGeotab did not say who is signed in'); }
     return found.id;
   };
+
+  // MyGeotab's AI reader keeps the document but does not link it to the work order it makes (creationMethod 2).
+  // Such a file is matched only when its name holds the work order's reference, and nothing else fits.
+  function matchLooseFiles(orders, jobs, media) {
+    var used = {}, claims = {}, found = {};
+    orders.concat(jobs).forEach(function (x) { (x.mediaFiles || []).forEach(function (m) { used[idOf(m)] = true; }); });
+    function clean(text) { return ' ' + String(text || '').toLowerCase().replace(/\.[a-z0-9]{2,5}$/, '').replace(/[^a-z0-9]+/g, ' ').trim() + ' '; }
+    var loose = Object.keys(media).filter(function (key) { return !used[key]; }).map(function (key) {
+      var m = media[key], name = m.name || (m.metaData && m.metaData.name) || '';
+      return { id: key, words: clean(name), same: name + '|' + (m.metaData && m.metaData.size), date: String(m.fromDate || '') };
+    });
+    orders.forEach(function (o) {
+      // The dot is there so that clean() can't take the end of a reference for a file ending.
+      var reference = clean(String(o.reference || '') + '.pdf');
+      if (reference.trim().length < 3 || !/\d/.test(reference)) { return; }
+      claims[reference] = (claims[reference] || 0) + 1;
+      if (Number(o.creationMethod) !== 2 || (o.mediaFiles || []).length || jobs.some(function (j) { return idOf(j.workOrder) === o.id && (j.mediaFiles || []).length; })) { return; }
+      var fits = loose.filter(function (f) { return f.words.indexOf(reference) >= 0; });
+      // The same document uploaded twice counts as one: the newest copy is used.
+      if (!fits.length || fits.some(function (f) { return f.same !== fits[0].same; })) { return; }
+      fits.sort(function (a, b) { return a.date < b.date ? 1 : -1; });
+      found[o.id] = { reference: reference, fileId: fits[0].id };
+    });
+    // Two work orders with the same reference: it is not clear whose file it is, so neither gets it.
+    Object.keys(found).forEach(function (key) { if (claims[found[key].reference] > 1) { delete found[key]; } });
+    return found;
+  }
 
   // Loads everything. progress(text) is called along the way.
   window.vrLoadMyGeotab = async function (api, groupFilter, progress) {
@@ -135,6 +162,7 @@
     // Work orders, each joined with its jobs.
     var jobsByOrder = {};
     jobs.forEach(function (j) { var key = idOf(j.workOrder); (jobsByOrder[key] = jobsByOrder[key] || []).push(j); });
+    var matched = matchLooseFiles(orders, jobs, media);
     orders.forEach(function (o) {
       var mine = jobsByOrder[o.id] || [];
       var what = unique(mine.map(function (j) { return (j.maintenanceType && j.maintenanceType.name) || j.description; })).join(', ') || 'Work order';
@@ -148,7 +176,7 @@
         cost: cost, currency: String(o.costCurrency || 'USD').toUpperCase(), odometer: distance(o.odometerReading),
         status: o.completedDateTime ? 'Completed' : 'Open', reference: o.reference || '', vendor: site, place: site,
         notes: unique([o.notes].concat(mine.map(function (j) { return j.description; }), mine.map(function (j) { return j.notes; }))).join('. '),
-        driver: '', files: files
+        driver: '', files: matched[o.id] ? fileList([matched[o.id].fileId]) : files, matched: Boolean(matched[o.id])
       });
     });
 

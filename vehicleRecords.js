@@ -7,7 +7,7 @@
   'use strict';
 
   // Shown at the top right. On every update, put the same text here and in myGeotabData.js.
-  var VERSION = 'Dec 30, 2026, 1:23 AM';
+  var VERSION = 'Dec 30, 2026, 1:33 AM';
   // Only these people can open the page inside MyGeotab. These are MyGeotab user ids: never put names or emails here.
   // This keeps others out of the page only. What each person may see is still decided by MyGeotab.
   var ALLOWED_USERS = ['b5A'];
@@ -514,14 +514,14 @@
         while (used[name]) { name = base + '_' + n++ + end; }
         used[name] = true;
         out.push({ name: name, data: bytes });
-        list.push([name, vehicleById[r.vehicleId].name, r.day, r.category, r.vendor, r.cost, r.reference]);
+        list.push([name, vehicleById[r.vehicleId].name, r.day, r.category, r.vendor, r.cost, r.reference, r.matched ? 'By invoice number' : 'By MyGeotab']);
       }).catch(function () {
         failed++;
-        list.push(['COULD NOT BE DOWNLOADED', vehicleById[r.vehicleId].name, r.day, r.category, r.vendor, r.cost, r.reference]);
+        list.push(['COULD NOT BE DOWNLOADED', vehicleById[r.vehicleId].name, r.day, r.category, r.vendor, r.cost, r.reference, r.matched ? 'By invoice number' : 'By MyGeotab']);
       });
     }, Promise.resolve()).then(function () {
       if (failed === tasks.length) { throw new Error('none'); }
-      return files.xlsx([['File', 'Vehicle', 'Date', 'Category', 'Vendor', 'Cost', 'Reference']].concat(list)).arrayBuffer();
+      return files.xlsx([['File', 'Vehicle', 'Date', 'Category', 'Vendor', 'Cost', 'Reference', 'Matched']].concat(list)).arrayBuffer();
     }).then(function (excel) {
       out.push({ name: 'invoice_list.xlsx', data: new Uint8Array(excel) });
       files.save(files.zip(out), 'invoices.zip');
@@ -561,6 +561,9 @@
     ].forEach(function (part) { root.appendChild(part); });
     if (viewerUrls) { viewerUrls.forEach(function (u) { URL.revokeObjectURL(u); }); }
     viewerUrls = [];
+    if (r.matched) {
+      viewer.appendChild(make('p', { class: 'vr-demo', text: 'MyGeotab doesn\u2019t link this file to the work order. It was matched by the invoice number in its file name, so check that it\u2019s the right one.' }));
+    }
     if (r.file) {
       r.files.forEach(function (file) {
         var box = make('div', {}, [make('p', { class: 'vr-nofile vr-muted', text: 'Opening the file\u2026' })]);
