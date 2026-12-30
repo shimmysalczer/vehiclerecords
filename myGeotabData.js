@@ -9,7 +9,7 @@
  */
 (function () {
   'use strict';
-  window.vrDataVersion = 'Dec 30, 2026, 2:00 AM'; // Must match VERSION in vehicleRecords.js.
+  window.vrDataVersion = 'Dec 30, 2026, 2:07 AM'; // Must match VERSION in vehicleRecords.js.
   var LIMIT = 50000;
   var TIMEOUT = 90000;
   // Geotab's own collision rules, as found by the data check. The number is how serious it is.
@@ -222,11 +222,11 @@
     } catch (e) { /* no location available */ }
   }
 
-  // Gets one attached file as bytes. The session only ever goes back to the MyGeotab site the page is already on.
+  // Gets one attached file as bytes. The session only ever goes back to MyGeotab: the site the page is on, or the server signIn.js signed in to.
   // Geotab does not publish the exact request for this method; this follows its general JSON-RPC format.
   async function download(api, file) {
     var credentials = await getSession(api);
-    var response = await fetch(window.location.origin + '/apiv1', {
+    var response = await fetch((api.server || window.location.origin) + '/apiv1', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ method: 'DownloadMediaFile', params: { mediaFile: { id: file.id }, credentials: {
         database: credentials.database, userName: credentials.userName, sessionId: credentials.sessionId

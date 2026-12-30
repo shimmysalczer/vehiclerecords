@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <!-- Only this project's own scripts may run here, and they may only talk to this site and to Geotab. -->
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self'; connect-src 'self' https://*.geotab.com; base-uri 'none'; form-action 'none'">
+  <title>Vehicle Records</title>
+  <!-- Vehicle Records as its own page, outside MyGeotab. signIn.js must come before start.js. -->
+  <script src="signIn.js" defer></script>
+  <script src="start.js?v=1" defer></script>
+</head>
+<body>
+  <div id="vehicleRecords" class="vr-page"><p style="padding:24px">Loading Vehicle Records&hellip;</p></div>
+</body>
+</html>

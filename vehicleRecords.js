@@ -1,13 +1,14 @@
 /*
  * Vehicle Records: the page itself. Read only: nothing here changes MyGeotab.
  * Inside MyGeotab it shows the real records from myGeotabData.js.
+ * records.html shows the same real records outside MyGeotab, after signing in (signIn.js).
  * Opened anywhere else it shows the made-up data from demoData.js.
  */
 (function () {
   'use strict';
 
   // Shown at the top right. On every update, put the same text here and in myGeotabData.js.
-  var VERSION = 'Dec 30, 2026, 2:00 AM';
+  var VERSION = 'Dec 30, 2026, 2:07 AM';
   // Only these people can open the page inside MyGeotab. These are MyGeotab user ids: never put names or emails here.
   // This keeps others out of the page only. What each person may see is still decided by MyGeotab.
   var ALLOWED_USERS = ['b5A'];
@@ -682,7 +683,8 @@
           make('button', { type: 'button', class: 'vr-tab', 'data-view': 'vehicles', text: 'Vehicles' }),
           make('button', { type: 'button', class: 'vr-tab', 'data-view': 'records', text: 'All records' })
         ]),
-        make('span', { id: 'vr-version', class: 'vr-muted', style: 'margin-left:auto' })
+        make('span', { id: 'vr-version', class: 'vr-muted', style: 'margin-left:auto' }),
+        window.vrSignIn ? button('Sign out', function () { window.location.reload(); }) : null // The session is only in memory, so a reload ends it.
       ]),
       make('p', { id: 'vr-demo', class: 'vr-demo', hidden: true }),
       make('main', { id: 'vr-main', class: 'vr-main' }),
@@ -747,7 +749,9 @@
       blur: function () { var d = id('vr-dialog'); if (d && d.open) { d.close(); } }
     };
   };
-  if (!insideMyGeotab || /[?&]demo=1(&|$)/.test(window.location.search)) {
+  if (window.vrSignIn) {
+    window.vrSignIn(id('vehicleRecords'), function (api) { startReal(api, {}); });
+  } else if (!insideMyGeotab || /[?&]demo=1(&|$)/.test(window.location.search)) {
     if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', startDemo); } else { startDemo(); }
   }
 }());
