@@ -9,7 +9,7 @@
  */
 (function () {
   'use strict';
-  window.vrDataVersion = 'Dec 30, 2026, 1:33 AM'; // Must match VERSION in vehicleRecords.js.
+  window.vrDataVersion = 'Dec 30, 2026, 1:37 AM'; // Must match VERSION in vehicleRecords.js.
   var LIMIT = 50000;
   var TIMEOUT = 90000;
   // Geotab's own collision rules, as found by the data check. The number is how serious it is.
@@ -163,6 +163,12 @@
     var jobsByOrder = {};
     jobs.forEach(function (j) { var key = idOf(j.workOrder); (jobsByOrder[key] = jobsByOrder[key] || []).push(j); });
     var matched = matchLooseFiles(orders, jobs, media);
+    var linked = {};
+    orders.concat(jobs).forEach(function (x) { (x.mediaFiles || []).forEach(function (m) { linked[idOf(m)] = true; }); });
+    Object.keys(matched).forEach(function (key) { linked[matched[key].fileId] = true; });
+    var looseFiles = Object.keys(media).filter(function (key) { return !linked[key]; }).map(function (key) {
+      return { id: key, name: media[key].name || 'file', date: media[key].fromDate };
+    });
     orders.forEach(function (o) {
       var mine = jobsByOrder[o.id] || [];
       var what = unique(mine.map(function (j) { return (j.maintenanceType && j.maintenanceType.name) || j.description; })).join(', ') || 'Work order';
@@ -176,7 +182,10 @@
         cost: cost, currency: String(o.costCurrency || 'USD').toUpperCase(), odometer: distance(o.odometerReading),
         status: o.completedDateTime ? 'Completed' : 'Open', reference: o.reference || '', vendor: site, place: site,
         notes: unique([o.notes].concat(mine.map(function (j) { return j.description; }), mine.map(function (j) { return j.notes; }))).join('. '),
-        driver: '', files: matched[o.id] ? fileList([matched[o.id].fileId]) : files, matched: Boolean(matched[o.id])
+        driver: '', files: matched[o.id] ? fileList([matched[o.id].fileId]) : files, matched: matched[o.id] ? 'name' : '',
+        // For a work order made by the AI reader with no file: the page may suggest a loose one.
+        mayMissFile: Number(o.creationMethod) === 2 && !files.length && !matched[o.id],
+        moments: [o.dateTime, o.updatedDate].concat(mine.map(function (j) { return j.triggeredDate; })).filter(Boolean)
       });
     });
 
@@ -222,7 +231,7 @@
     return {
       vehicles: vehicles, records: records, warnings: warnings, distanceUnit: metric ? 'km' : 'mi',
       timeZone: (me && me.timeZoneId) || undefined, since: since, loadFile: function (file) { return download(api, file); },
-      checkFiles: function (orderId) { return checkFiles(api, orderId); }
+      looseFiles: looseFiles, checkFiles: function (orderId) { return checkFiles(api, orderId); }
     };
   };
 
