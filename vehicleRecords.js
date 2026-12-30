@@ -8,12 +8,14 @@
   'use strict';
 
   // Shown at the top right. On every update, put the same text here and in myGeotabData.js.
-  var VERSION = 'Dec 30, 2026, 2:07 AM';
+  var VERSION = 'Dec 30, 2026, 1:51 PM';
   // Only these people can open the page inside MyGeotab. These are MyGeotab user ids: never put names or emails here.
   // This keeps others out of the page only. What each person may see is still decided by MyGeotab.
   var ALLOWED_USERS = ['b5A'];
   var PAGE_SIZE = 100;
   var SAVED_KEY = 'vr-saved-views';
+  var LOOK_KEY = 'vr-look';
+  var FOLDER = ((document.currentScript && document.currentScript.src) || '').replace(/vehicleRecords\.js.*$/, '') || 'https://shimmysalczer.github.io/vehiclerecords/';
   var files = window.vrDownloads;
   var data = { vehicles: [], records: [] };
   var vehicleById = {};
@@ -126,8 +128,8 @@
   }
 
   // ---------- Search and filters ----------
-  function matches(r) {
-    var f = filters, v = vehicleById[r.vehicleId], day = r.day;
+  function matches(r, f) {
+    var v = vehicleById[r.vehicleId], day = r.day;
     if (f.kind && r.type !== f.kind && r.category !== f.kind) { return false; }
     if (f.vehicle && r.vehicleId !== f.vehicle) { return false; }
     if (f.group && v.groups.indexOf(f.group) < 0) { return false; }
@@ -142,7 +144,7 @@
     var text = [r.type, r.category, r.vendor, r.notes, r.driver, r.reference, r.place, r.status, v.name, v.plate, v.vin, v.make, v.model].join(' ').toLowerCase();
     return f.text.toLowerCase().split(/\s+/).every(function (word) { return text.indexOf(word) >= 0; });
   }
-  function currentRecords() { return sortRows(data.records.filter(matches), sorts, RECORD_COLUMNS); }
+  function currentRecords() { return sortRows(data.records.filter(function (r) { return matches(r, filters); }), sorts, RECORD_COLUMNS); }
 
   // ---------- A sortable table, used by both lists ----------
   function table(rows, cols, currentSorts, onSort, onOpen, openLabel) {
@@ -583,11 +585,24 @@
     drawRecord(r, dialog, 'vr-dialog-title');
     dialog.showModal();
   }
+  // The record's details as a list. Used by both looks.
+  function factList(r) {
+    function fact(label, value) { return value ? make('div', {}, [make('dt', { text: label }), make('dd', {}, [typeof value === 'string' ? document.createTextNode(value) : value])]) : null; }
+    var map = r.lat === null ? null : make('a', { href: 'https://www.google.com/maps?q=' + r.lat + ',' + r.lng, target: '_blank', rel: 'noopener noreferrer', text: r.place + ' (open map)' });
+    return make('dl', { class: 'vr-facts' }, [
+      fact('Vendor', r.vendor || 'Not entered'), fact('Date', showDate(r.date)), fact('Status', r.status), fact('Driver', r.driver),
+      fact('Odometer', distance(r.odometer)), fact('Reference', r.reference), fact('Time', new Date(r.date).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: data.timeZone })),
+      fact('Severity', ['', 'Possible', 'Minor', 'Major'][r.severity || 0]), fact('Place', map), fact('Details', r.notes)
+    ]);
+  }
+  // Frees the files that were being shown.
+  function clearViewer() {
+    if (viewerUrls) { viewerUrls.forEach(function (u) { URL.revokeObjectURL(u); }); }
+    viewerUrls = [];
+  }
   // Draws the record into the right side of the split view, or into the window.
   function drawRecord(r, root, titleId) {
     var v = vehicleById[r.vehicleId];
-    function fact(label, value) { return value ? make('div', {}, [make('dt', { text: label }), make('dd', {}, [typeof value === 'string' ? document.createTextNode(value) : value])]) : null; }
-    var map = r.lat === null ? null : make('a', { href: 'https://www.google.com/maps?q=' + r.lat + ',' + r.lng, target: '_blank', rel: 'noopener noreferrer', text: r.place + ' (open map)' });
     var viewer = make('div', {});
     [
       make('div', { class: 'vr-record-head' }, [
@@ -598,14 +613,9 @@
         ]),
         make('div', { class: 'vr-record-cost', text: money(r.cost, r.currency) })
       ]),
-      make('dl', { class: 'vr-facts' }, [
-        fact('Vendor', r.vendor || 'Not entered'), fact('Date', showDate(r.date)), fact('Status', r.status), fact('Driver', r.driver),
-        fact('Odometer', distance(r.odometer)), fact('Reference', r.reference), fact('Time', new Date(r.date).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: data.timeZone })),
-        fact('Severity', ['', 'Possible', 'Minor', 'Major'][r.severity || 0]), fact('Place', map), fact('Details', r.notes)
-      ]), viewer
+      factList(r), viewer
     ].forEach(function (part) { root.appendChild(part); });
-    if (viewerUrls) { viewerUrls.forEach(function (u) { URL.revokeObjectURL(u); }); }
-    viewerUrls = [];
+    clearViewer();
     if (r.file) {
       r.files.forEach(function (file) { showFile(r, file, viewer); });
     } else {
@@ -635,13 +645,72 @@
     });
   }
 
+  // ---------- Old model and new model ----------
+  // The new model lives in newLook.js and newLook.css, which are fetched the first time it is used.
+  var look = 'old', newLookFiles = null;
+  try { look = localStorage.getItem(LOOK_KEY) === 'new' ? 'new' : 'old'; } catch (e) { /* not remembered in this browser */ }
+  function loadNewLook() {
+    function add(tag, props) {
+      return new Promise(function (resolve, reject) {
+        document.head.appendChild(make(tag, Object.assign({ onload: resolve, onerror: function () { reject(new Error('newLook')); } }, props)));
+      });
+    }
+    if (!newLookFiles) {
+      var fresh = '?t=' + Date.now();
+      add('link', { rel: 'stylesheet', href: 'https://fonts.googleapis.com/css2?family=Funnel+Display:wght@400;500&family=Funnel+Sans:wght@400;500&display=swap' }).catch(function () { /* a normal font is used instead */ });
+      newLookFiles = Promise.all([add('link', { rel: 'stylesheet', href: FOLDER + 'newLook.css' + fresh }), add('script', { src: FOLDER + 'newLook.js' + fresh })]);
+    }
+    return newLookFiles;
+  }
+  // Shows the chosen look: colors at once, and the records too if they are already loaded.
+  function showLook() {
+    var root = id('vehicleRecords');
+    if (!root) { return; }
+    function apply() {
+      root.classList.toggle('vr-new', look === 'new');
+      root.querySelectorAll('[data-look]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-look') === look)); });
+      if (filters) { go(view); }
+    }
+    if (look === 'old') { apply(); return; }
+    loadNewLook().then(apply, function () {
+      newLookFiles = null; look = 'old'; apply();
+      if (id('vr-status')) { say('The new model could not be loaded, so the old model is shown. Check that newLook.js and newLook.css were uploaded.'); }
+    });
+  }
+  function chooseLook(name) {
+    look = name;
+    try { localStorage.setItem(LOOK_KEY, name); } catch (e) { /* not remembered in this browser */ }
+    showLook();
+  }
+  function lookSwitch() {
+    return make('span', { class: 'vr-switch', role: 'group', 'aria-label': 'Model', style: 'margin-bottom:10px' }, [['old', 'Old model'], ['new', 'New model']].map(function (o) {
+      return make('button', { type: 'button', 'data-look': o[0], 'aria-pressed': String(look === o[0]), text: o[1], onclick: function () { chooseLook(o[0]); } });
+    }));
+  }
+  // What newLook.js may use from this file.
+  function tools() {
+    return {
+      data: data, vehicleById: vehicleById, make: make, button: button, say: say, money: money, showDate: showDate, distance: distance, modelName: modelName,
+      sum: sum, unique: unique, plural: plural, quickDates: quickDates, factList: factList, showFile: showFile, clearViewer: clearViewer, downloadZip: downloadZip,
+      find: function (chosen, order) {
+        var f = Object.assign(emptyFilters(), chosen);
+        return sortRows(data.records.filter(function (r) { return matches(r, f); }), order, RECORD_COLUMNS);
+      },
+      excel: function (rows) {
+        deliver(files.xlsx(sheet(rows, columns.map(function (key) { return RECORD_COLUMNS.find(function (c) { return c.key === key; }); }))), 'vehicle_records.xlsx');
+        say('Excel file made.');
+      }
+    };
+  }
+
   // ---------- Starting up ----------
   function go(name) {
     view = name;
     document.querySelectorAll('#vehicleRecords .vr-tab[data-view]').forEach(function (b) {
       if (b.getAttribute('data-view') === view) { b.setAttribute('aria-current', 'page'); } else { b.removeAttribute('aria-current'); }
     });
-    if (view === 'vehicles') { renderVehicles(); } else { renderRecords(); }
+    if (look === 'new' && window.vrNewLook) { window.vrNewLook(id('vr-main'), tools()); }
+    else if (view === 'vehicles') { renderVehicles(); } else { renderRecords(); }
   }
   // Puts loaded data on the page and works out the per-vehicle numbers.
   function use(loaded) {
@@ -684,6 +753,7 @@
           make('button', { type: 'button', class: 'vr-tab', 'data-view': 'records', text: 'All records' })
         ]),
         make('span', { id: 'vr-version', class: 'vr-muted', style: 'margin-left:auto' }),
+        lookSwitch(),
         window.vrSignIn ? button('Sign out', function () { window.location.reload(); }) : null // The session is only in memory, so a reload ends it.
       ]),
       make('p', { id: 'vr-demo', class: 'vr-demo', hidden: true }),
@@ -697,6 +767,7 @@
     started = true;
     buildFrame();
     showVersion();
+    showLook();
     document.querySelectorAll('#vehicleRecords .vr-tab[data-view]').forEach(function (b) {
       b.addEventListener('click', function () { if (filters) { go(b.getAttribute('data-view')); } });
     });
@@ -750,6 +821,7 @@
     };
   };
   if (window.vrSignIn) {
+    showLook(); // So the sign-in form has the chosen colors too.
     window.vrSignIn(id('vehicleRecords'), function (api) { startReal(api, {}); });
   } else if (!insideMyGeotab || /[?&]demo=1(&|$)/.test(window.location.search)) {
     if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', startDemo); } else { startDemo(); }
