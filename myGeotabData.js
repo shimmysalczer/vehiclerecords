@@ -9,7 +9,7 @@
  */
 (function () {
   'use strict';
-  window.vrDataVersion = 'Dec 29, 2026, 12:51 AM'; // Must match VERSION in vehicleRecords.js.
+  window.vrDataVersion = 'Dec 30, 2026, 1:13 AM'; // Must match VERSION in vehicleRecords.js.
   var LIMIT = 50000;
   var TIMEOUT = 90000;
   // Geotab's own collision rules, as found by the data check. The number is how serious it is.
@@ -193,7 +193,8 @@
 
     return {
       vehicles: vehicles, records: records, warnings: warnings, distanceUnit: metric ? 'km' : 'mi',
-      timeZone: (me && me.timeZoneId) || undefined, since: since, loadFile: function (file) { return download(api, file); }
+      timeZone: (me && me.timeZoneId) || undefined, since: since, loadFile: function (file) { return download(api, file); },
+      checkFiles: function (orderId) { return checkFiles(api, orderId); }
     };
   };
 
@@ -211,6 +212,87 @@
       var found = await call(api, 'GetAddresses', { coordinates: [{ x: record.lng, y: record.lat }] });
       if (found && found[0] && found[0].formattedAddress) { record.place = found[0].formattedAddress; }
     } catch (e) { /* no location available */ }
+  }
+
+  // ---------- File check: finds out where a work order's documents are stored ----------
+  // Read only. The report has field names, ids and kinds of values. Names, notes, costs and file names are left out.
+  // These type names are guesses: Geotab does not publish them. One that doesn't exist only gives an error.
+  var MAYBE_FILES = ['Document', 'DocumentFile', 'Attachment', 'File', 'Invoice', 'WorkOrderDocument', 'MaintenanceDocument', 'MaintenanceAttachment', 'MaintenanceFile',
+    'MaintenanceInvoice', 'MaintenanceReceipt', 'MaintenanceRecord', 'MaintenanceRequest', 'MaintenanceWorkRequest', 'MaintenanceWorkOrderDocument',
+    'MaintenanceWorkOrderAttachment', 'MaintenanceWorkOrderFile', 'MaintenanceWorkOrderInvoice'];
+  var SAFE_FIELDS = /^(id|mediaType|fileType|contentType|extension|type|status|state|source|solutionId|origin|version)$/i;
+  function describe(key, value) {
+    if (value === null || value === undefined || value === '') { return 'empty'; }
+    if (typeof value === 'boolean') { return String(value); }
+    if (typeof value === 'number') { return 'number'; }
+    var text = String(value);
+    if (SAFE_FIELDS.test(key) && /^[\w.\/-]{1,60}$/.test(text)) { return text; }
+    if (/^([a-z][0-9A-F]{1,16}|[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i.test(text)) { return 'id ' + text; }
+    if (/^\d{4}-\d\d-\d\dT/.test(text)) { return 'date'; }
+    if (/^https?:/i.test(text)) { return 'web address'; }
+    var ending = text.match(/\.(pdf|jpe?g|png|gif|webp|heic|tiff?|docx?|xlsx?)$/i);
+    return ending ? 'file name ending in ' + ending[0] : 'text, ' + text.length + ' characters';
+  }
+  function outline(lines, path, key, value) {
+    if (lines.length >= 120) { return; }
+    if (Array.isArray(value)) {
+      lines.push(path + ': list of ' + value.length);
+      value.slice(0, 3).forEach(function (item, i) { outline(lines, path + '[' + i + ']', key, item); });
+    } else if (value && typeof value === 'object') {
+      Object.keys(value).forEach(function (k) { outline(lines, path + '.' + k, k, value[k]); });
+    } else { lines.push(path + ': ' + describe(key, value)); }
+  }
+  function mentions(thing, ids) {
+    var text = JSON.stringify(thing);
+    return ids.some(function (one) { return text.indexOf('"' + one + '"') >= 0; });
+  }
+  function errorText(error) {
+    return String((error && ((error.name || '') + ' ' + (error.message || ''))) || error).replace(/\S+@\S+/g, '[hidden]').trim().slice(0, 140);
+  }
+  async function checkFiles(api, orderId) {
+    var report = ['FILE CHECK for work order ' + orderId];
+    function show(title, thing) { var lines = []; outline(lines, title, '', thing); report.push.apply(report, lines); }
+    async function read(typeName) {
+      try { return { rows: await call(api, 'Get', { typeName: typeName, resultsLimit: LIMIT }) || [] }; }
+      catch (error) { return { rows: [], error: errorText(error) }; }
+    }
+    var orders = await read('MaintenanceWorkOrder');
+    var order = orders.rows.find(function (o) { return o.id === orderId; });
+    if (!order) { return report.concat('The work order was not found. ' + (orders.error || '')).join('\n'); }
+    var jobs = (await read('MaintenanceWorkOrderJob')).rows.filter(function (j) { return idOf(j.workOrder) === orderId; });
+    report.push('', '--- Work order');
+    show('order', order);
+    report.push('', '--- Jobs: ' + jobs.length);
+    jobs.slice(0, 3).forEach(function (j, i) { show('job' + (i + 1), j); });
+
+    var ids = [orderId].concat(jobs.map(function (j) { return j.id; }));
+    var listed = unique([order].concat(jobs).reduce(function (all, x) { return all.concat((x.mediaFiles || []).map(idOf)); }, []));
+    var media = await read('MediaFile');
+    var linked = media.rows.filter(function (m) { return listed.indexOf(m.id) >= 0 || mentions([order, jobs], [m.id]) || mentions(m, ids); });
+    var sameVehicle = media.rows.filter(function (m) { return linked.indexOf(m) < 0 && mentions(m, [idOf(order.device)]); });
+    report.push('', '--- Files (MediaFile): ' + media.rows.length + ' in total' + (media.error ? ', error: ' + media.error : ''));
+    report.push('In the file lists the page reads now: ' + (listed.join(', ') || 'none'));
+    report.push('Connected to this work order: ' + linked.length + '. Only connected to the same vehicle: ' + sameVehicle.length);
+    linked.slice(0, 4).forEach(function (m, i) { show('file' + (i + 1), m); });
+    sameVehicle.slice(-2).forEach(function (m, i) { show('vehicleFile' + (i + 1), m); });
+
+    report.push('', '--- Opening each file');
+    var tryIds = unique(listed.concat(linked.map(function (m) { return m.id; }))).slice(0, 6);
+    for (var i = 0; i < tryIds.length; i++) {
+      try { report.push(tryIds[i] + ': opened, ' + (await download(api, { id: tryIds[i] })).length + ' bytes'); }
+      catch (error) { report.push(tryIds[i] + ': did not open, ' + errorText(error)); }
+    }
+    if (!tryIds.length) { report.push('No files to try'); }
+
+    report.push('', '--- Other places');
+    for (var n = 0; n < MAYBE_FILES.length; n++) {
+      var other = await read(MAYBE_FILES[n]);
+      if (other.error) { report.push(MAYBE_FILES[n] + ': ' + other.error); continue; }
+      var hits = other.rows.filter(function (row) { return mentions(row, ids); });
+      report.push(MAYBE_FILES[n] + ': ' + other.rows.length + ' found, ' + hits.length + ' for this work order');
+      if (hits.length) { show(MAYBE_FILES[n], hits[0]); }
+    }
+    return report.join('\n');
   }
 
   // Gets one attached file as bytes. The session only ever goes back to the MyGeotab site the page is already on.

@@ -7,7 +7,7 @@
   'use strict';
 
   // Shown at the top right. On every update, put the same text here and in myGeotabData.js.
-  var VERSION = 'Dec 29, 2026, 12:51 AM';
+  var VERSION = 'Dec 30, 2026, 1:13 AM';
   // Only these people can open the page inside MyGeotab. These are MyGeotab user ids: never put names or emails here.
   // This keeps others out of the page only. What each person may see is still decided by MyGeotab.
   var ALLOWED_USERS = ['b5A'];
@@ -583,6 +583,27 @@
     } else {
       viewer.appendChild(make('div', { class: 'vr-nofile vr-muted', text: r.type === 'Accident' ? 'No photos or documents are attached.' : 'No invoice is attached to this record.' }));
     }
+    if (data.checkFiles && r.id.charAt(0) === 'w') {
+      var checkBox = make('div', { style: 'margin-top:20px' });
+      checkBox.appendChild(button('Check where files are stored', function () { showFileCheck(r, checkBox); }));
+      root.appendChild(checkBox);
+    }
+  }
+  // Shows the report from data.checkFiles, ready to copy and send to Claude.
+  function showFileCheck(r, box) {
+    var report = make('textarea', { readonly: true, rows: '14', 'aria-label': 'File check report', style: 'width:100%;font:13px/1.4 Consolas,monospace' });
+    var said = make('p', { class: 'vr-muted', role: 'status', text: 'Checking. This can take a minute\u2026' });
+    box.textContent = '';
+    box.appendChild(said);
+    data.checkFiles(r.id.slice(1)).then(function (text) {
+      report.value = text;
+      said.textContent = 'Done. Copy the report and send it to Claude.';
+      box.appendChild(report);
+      box.appendChild(button('Copy report', function () {
+        report.focus(); report.select();
+        said.textContent = document.execCommand('copy') ? 'Copied. Paste it to Claude.' : 'Press Ctrl + C to copy.';
+      }, 'vr-btn vr-primary'));
+    }).catch(function (error) { said.textContent = 'The check did not work. Message for Claude: ' + ((error && error.message) || error); });
   }
 
   // ---------- Starting up ----------
