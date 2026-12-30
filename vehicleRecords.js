@@ -7,7 +7,7 @@
   'use strict';
 
   // Shown at the top right. On every update, put the same text here and in myGeotabData.js.
-  var VERSION = 'Dec 30, 2026, 1:46 AM';
+  var VERSION = 'Dec 30, 2026, 2:00 AM';
   // Only these people can open the page inside MyGeotab. These are MyGeotab user ids: never put names or emails here.
   // This keeps others out of the page only. What each person may see is still decided by MyGeotab.
   var ALLOWED_USERS = ['b5A'];
@@ -437,8 +437,8 @@
       make('span', {}, [make('span', { text: 'Total ' }), make('strong', { text: money(sum(rows)) })]),
       make('span', { class: 'vr-spacer' }),
       sortPicker(root), layoutPicker(root),
-      button('Excel', function () { files.save(files.xlsx(sheet(rows, cols)), 'vehicle_records.xlsx'); say('Excel file made.'); }),
-      button('CSV', function () { files.save(files.csv(sheet(rows, cols)), 'vehicle_records.csv'); say('CSV file made.'); }),
+      button('Excel', function () { deliver(files.xlsx(sheet(rows, cols)), 'vehicle_records.xlsx'); say('Excel file made.'); }),
+      button('CSV', function () { deliver(files.csv(sheet(rows, cols)), 'vehicle_records.csv'); say('CSV file made.'); }),
       zipButton
     ].forEach(function (part) { root.bar.appendChild(part); });
     if (pages > 1) { root.foot.appendChild(make('div', { class: 'vr-pages' }, [prev, make('span', { text: 'Page ' + (page + 1) + ' of ' + pages }), next])); }
@@ -464,6 +464,50 @@
   }
 
   // ---------- Downloads ----------
+  // Phones and tablets can't show a PDF inside the page, and often ignore a download that starts by itself.
+  function onPhone() {
+    return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || Boolean(window.matchMedia && window.matchMedia('(hover: none) and (pointer: coarse)').matches);
+  }
+  // Buttons for one finished file on a phone. Each works from the person's own tap, which phones require.
+  function phoneButtons(blob, name, url, canOpen) {
+    var message = make('p', { class: 'vr-muted', role: 'status' });
+    var shared = null;
+    try {
+      var file = new File([blob], name, { type: blob.type });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) { shared = file; }
+    } catch (e) { /* this phone can't share files: the other buttons remain */ }
+    function link(text, className, props) {
+      return make('a', Object.assign({ href: url, class: className, text: text, style: 'display:inline-flex;align-items:center;min-height:44px;text-decoration:none' }, props));
+    }
+    return make('div', {}, [
+      make('div', { style: 'display:flex;flex-wrap:wrap;gap:10px' }, [
+        canOpen ? link('Open', 'vr-btn vr-primary', { target: '_blank', rel: 'opener' }) : null,
+        shared ? make('button', { type: 'button', class: 'vr-btn', style: 'min-height:44px', text: 'Save or share', onclick: function () {
+          message.textContent = '';
+          navigator.share({ files: [shared] }).catch(function (error) {
+            if (error.name !== 'AbortError') { message.textContent = 'This phone could not share the file. Try Download.'; } // AbortError: the person closed the share menu.
+          });
+        } }) : null,
+        link('Download', 'vr-btn', { download: name })
+      ]), message
+    ]);
+  }
+  // Hands over a finished file: a normal download on a computer, a window with buttons on a phone.
+  function deliver(blob, name) {
+    if (!onPhone()) { files.save(blob, name); return; }
+    var url = URL.createObjectURL(blob);
+    var box = make('dialog', { class: 'vr-dialog', 'aria-label': 'Your file is ready' }, [
+      make('h2', { class: 'vr-h2', text: 'Your file is ready' }), make('p', { text: name }),
+      phoneButtons(blob, name, url, false),
+      make('div', { class: 'vr-dialog-close' }, [button('Close', function () { box.close(); })])
+    ]);
+    box.addEventListener('close', function () {
+      box.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 60000); // A download may still be running.
+    });
+    id('vehicleRecords').appendChild(box);
+    box.showModal();
+  }
   function sheet(rows, cols) {
     return [cols.map(function (c) { return c.label; })].concat(rows.map(function (r) {
       return cols.map(function (c) { return c.key === 'date' ? r.day : (c.key === 'severity' ? c.show(r) : c.get(r)); });
@@ -524,7 +568,7 @@
       return files.xlsx([['File', 'Vehicle', 'Date', 'Category', 'Vendor', 'Cost', 'Reference']].concat(list)).arrayBuffer();
     }).then(function (excel) {
       out.push({ name: 'invoice_list.xlsx', data: new Uint8Array(excel) });
-      files.save(files.zip(out), 'invoices.zip');
+      deliver(files.zip(out), 'invoices.zip');
       say('ZIP made with ' + plural(tasks.length - failed, 'file') + ' and an Excel list.' + (failed ? ' ' + failed + ' could not be downloaded; the list shows which.' : ''));
     }).catch(function () { say('None of the invoices could be downloaded, so no ZIP was made.'); }).then(function () { zipButton.disabled = false; });
   }
@@ -576,7 +620,10 @@
       var kind = fileKind(bytes), blob = new Blob([bytes], { type: kind[1] }), url = URL.createObjectURL(blob);
       viewerUrls.push(url);
       box.textContent = '';
-      box.appendChild(make('p', {}, [button(kind[0] === 'pdf' ? 'Download invoice' : 'Download file', function () { files.save(blob, fileName(r, bytes)); }, 'vr-btn vr-primary')]));
+      if (onPhone()) {
+        box.appendChild(phoneButtons(blob, fileName(r, bytes), url, kind[0] !== 'bin'));
+        if (kind[0] === 'pdf') { return; }
+      } else { box.appendChild(make('p', {}, [button(kind[0] === 'pdf' ? 'Download invoice' : 'Download file', function () { files.save(blob, fileName(r, bytes)); }, 'vr-btn vr-primary')])); }
       if (kind[0] === 'pdf') { box.appendChild(make('iframe', { class: 'vr-viewer', src: url, title: 'Invoice ' + r.reference })); }
       else if (kind[1].slice(0, 5) === 'image') { box.appendChild(make('img', { src: url, alt: 'Attached photo: ' + file.name, style: 'max-width:100%' })); }
       else if (kind[0] === 'mp4') { box.appendChild(make('video', { src: url, controls: true, style: 'max-width:100%' })); }
