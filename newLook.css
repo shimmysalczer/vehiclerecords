@@ -1,90 +1,91 @@
 /* The "New model" look. Everything here needs .vr-new, so the old model is never affected. */
 .vr-page.vr-new {
-  --vr-ink: #f4f5f6; --vr-muted: #9aa1ab; --vr-line: #22262c; --vr-edge: #4a515b;
-  --vr-bg: #0a0b0d; --vr-card: #121418; --vr-accent: #b9f4dc; --vr-accent-dark: #dffbef; --vr-accent-soft: #1a2a25;
-  font-family: "Funnel Sans", "Segoe UI", system-ui, sans-serif; font-size: 16px; color-scheme: dark;
+  /* All the colors are here. To recolor the new model, change only these. */
+  --vr-ink: #182033; --vr-muted: #556074; --vr-line: #d9dee6; --vr-edge: #8791a3;
+  --vr-bg: #e6e9ee; --vr-card: #f8f9fb; --vr-accent: #2f5bd7; --vr-accent-dark: #2449b3; --vr-accent-soft: #d5dffa;
+  --vrn-on: #fff; --vrn-hover: #fff; --vrn-field: #e9edf3; --vrn-soft-hover: #c2d0f6; --vrn-bar: #6f92ec; --vrn-no-bar: #d0d6e0;
+  font-family: "Funnel Sans", "Segoe UI", system-ui, sans-serif; font-size: 16px; color-scheme: light;
 }
-.vr-new :focus-visible { outline-color: #b9f4dc; }
+.vr-new :focus-visible { outline-color: var(--vr-accent-dark); }
 
-/* Parts shared with the old model, in dark */
+/* Parts shared with the old model */
 .vr-new .vr-header { background: var(--vr-bg); border-bottom: 0; padding-top: 16px; }
-.vr-new .vr-header .vr-nav { display: none; } /* The sentence replaces the Vehicles and All records tabs. */
+.vr-new .vr-header .vr-nav { display: none; } /* The filters replace the Vehicles and All records tabs. */
 .vr-new .vr-title { font-family: "Funnel Display", "Segoe UI", sans-serif; font-size: 19px; font-weight: 500; color: var(--vr-ink); }
-.vr-new .vr-btn { background: transparent !important; border-color: var(--vr-edge); border-radius: 99px; padding: 9px 20px; font-weight: 500; color: var(--vr-ink) !important; }
+.vr-new .vr-btn { background: var(--vr-card) !important; border-color: var(--vr-edge); border-radius: 99px; padding: 9px 20px; font-weight: 500; color: var(--vr-ink) !important; }
 .vr-new .vr-btn:hover { border-color: var(--vr-accent); }
 .vr-new .vr-btn:disabled { color: var(--vr-muted) !important; }
-.vr-new .vr-btn.vr-primary { background: #f4f5f6 !important; border-color: #f4f5f6; color: #0a0b0d !important; }
-.vr-new .vr-btn.vr-primary:hover { background: var(--vr-accent) !important; border-color: var(--vr-accent); }
-.vr-new .vr-btn.vr-primary:disabled { background: #2a2f36 !important; border-color: #2a2f36; color: var(--vr-muted) !important; }
-.vr-new .vr-switch { background: #1b1e23; border-radius: 99px; }
+.vr-new .vr-btn.vr-primary { background: var(--vr-accent) !important; border-color: var(--vr-accent); color: var(--vrn-on) !important; }
+.vr-new .vr-btn.vr-primary:hover { background: var(--vr-accent-dark) !important; border-color: var(--vr-accent-dark); }
+.vr-new .vr-btn.vr-primary:disabled { background: var(--vrn-field) !important; border-color: var(--vrn-field); color: var(--vr-muted) !important; }
+.vr-new .vr-switch { background: var(--vrn-no-bar); border-radius: 99px; }
 .vr-new .vr-switch button { border-radius: 99px; }
-.vr-new .vr-switch button[aria-pressed="true"] { background: var(--vr-accent); color: #0a0b0d !important; }
-.vr-new .vr-field input { background: #0a0b0d !important; }
-.vr-new .vr-demo { background: #1d1a10; border-color: #5a4d22; }
-.vr-new .vr-nofile { background: #121418; }
-.vr-new .vr-dialog { background: #121418; }
+.vr-new .vr-switch button[aria-pressed="true"] { background: var(--vr-accent); color: var(--vrn-on) !important; }
+.vr-new .vr-field input { background: var(--vrn-hover) !important; }
+.vr-new .vr-nofile { background: var(--vrn-field); }
+.vr-new .vr-dialog { background: var(--vr-card); }
 .vr-new .vr-viewer { border: 0; border-radius: 6px; }
 .vr-new .vr-facts { margin: 0; align-content: start; gap: 16px 24px; }
 /* Download progress stays in sight, however long the list is. */
-.vr-new .vr-status:not(:empty) { position: sticky; bottom: 12px; width: fit-content; background: #1b1e23; color: var(--vr-ink); border-radius: 99px; padding: 10px 20px; }
+.vr-new .vr-status:not(:empty) { position: sticky; bottom: 12px; width: fit-content; background: var(--vr-ink); color: var(--vrn-on); border-radius: 99px; padding: 10px 20px; }
 
 /* The page */
 .vrn-page { max-width: 1080px; margin: 0 auto; }
 .vrn-tools { display: flex; gap: 12px; align-items: center; margin-top: 20px; }
-.vr-new .vrn-search { flex: 1; width: 100%; min-width: 0; height: auto; min-height: 48px; margin: 0; padding: 10px 20px; background: #15181c !important; color: var(--vr-ink) !important; border: 1px solid transparent; border-radius: 99px; }
+.vr-new .vrn-search { flex: 1; width: 100%; min-width: 0; height: auto; min-height: 48px; margin: 0; padding: 10px 20px; background: var(--vr-card) !important; color: var(--vr-ink) !important; border: 1px solid transparent; border-radius: 99px; }
 .vr-new .vrn-search:hover { border-color: var(--vr-edge); }
 .vrn-search::placeholder { color: var(--vr-muted); opacity: 1; }
-.vr-new .vr-btn.vrn-filter { min-height: 48px; padding: 10px 26px; background: var(--vr-accent) !important; border-color: var(--vr-accent); color: #0a0b0d !important; white-space: nowrap; }
+.vr-new .vr-btn.vrn-filter { min-height: 48px; padding: 10px 26px; background: var(--vr-accent) !important; border-color: var(--vr-accent); color: var(--vrn-on) !important; white-space: nowrap; }
 .vr-new .vr-btn.vrn-filter:hover { background: var(--vr-accent-dark) !important; }
 
 .vrn-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
 .vrn-chips:empty { display: none; }
-.vr-new .vrn-chip { min-height: 36px; margin: 0; padding: 5px 15px; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; cursor: pointer; background: var(--vr-accent-soft) !important; color: var(--vr-accent) !important; border: 0; border-radius: 99px; }
-.vr-new .vrn-chip:hover { background: #24403a !important; }
+.vr-new .vrn-chip { min-height: 36px; margin: 0; padding: 5px 15px; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; cursor: pointer; background: var(--vr-accent-soft) !important; color: var(--vr-accent-dark) !important; border: 0; border-radius: 99px; }
+.vr-new .vrn-chip:hover { background: var(--vrn-soft-hover) !important; }
 
 /* The filter panel on the side */
-.vrn-panel { position: fixed; inset: 0 0 0 auto; width: min(420px, 100vw); height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: #121418; color: var(--vr-ink); overflow: hidden; }
+.vrn-panel { position: fixed; inset: 0 0 0 auto; width: min(420px, 100vw); height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: var(--vr-card); color: var(--vr-ink); overflow: hidden; }
 .vrn-panel[open] { animation: vrn-in .28s cubic-bezier(.2, .8, .2, 1); }
-.vrn-panel::backdrop { background: rgba(0, 0, 0, .6); }
+.vrn-panel::backdrop { background: rgba(24, 32, 51, .45); }
 @keyframes vrn-in { from { transform: translateX(100%); } }
 .vrn-panel-in { display: flex; flex-direction: column; height: 100%; }
 .vrn-panel-top { display: flex; align-items: center; justify-content: space-between; padding: 22px 24px 12px; }
 .vr-new .vrn-panel-top h2 { margin: 0; font-family: "Funnel Display", "Segoe UI", sans-serif; font-size: 28px; font-weight: 500; color: var(--vr-ink); }
 .vrn-lines { flex: 1; overflow: auto; padding: 0 24px 24px; }
 .vrn-apart { margin-top: 26px; }
-.vr-new .vrn-line { display: grid; grid-template-columns: auto minmax(0, 1fr) 20px; gap: 16px; align-items: center; width: 100%; height: auto; min-height: 58px; margin: 0; padding: 8px 0; text-align: left; font-size: 17px; cursor: pointer; background: none !important; color: var(--vr-ink) !important; border: 0; border-top: 1px solid #262b32; border-radius: 0; }
+.vr-new .vrn-line { display: grid; grid-template-columns: auto minmax(0, 1fr) 20px; gap: 16px; align-items: center; width: 100%; height: auto; min-height: 58px; margin: 0; padding: 8px 0; text-align: left; font-size: 17px; cursor: pointer; background: none !important; color: var(--vr-ink) !important; border: 0; border-top: 1px solid var(--vr-line); border-radius: 0; }
 .vrn-now { text-align: right; font-size: 15px; color: var(--vr-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .vrn-line .vrn-plus { font-size: 22px; }
 .vrn-options { padding: 0 0 18px; }
-.vrn-options .vrn-search { margin-bottom: 8px; background: #1b1f24 !important; }
+.vrn-options .vrn-search { margin-bottom: 8px; background: var(--vrn-field) !important; }
 .vr-new .vrn-option { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; height: auto; min-height: 44px; margin: 0 0 2px; padding: 8px 14px; text-align: left; cursor: pointer; background: none !important; color: var(--vr-ink) !important; border: 0; border-radius: 10px; }
-.vr-new .vrn-option:hover { background: #1b1f24 !important; }
-.vr-new .vrn-option[aria-pressed="true"] { background: var(--vr-accent-soft) !important; color: var(--vr-accent) !important; }
+.vr-new .vrn-option:hover { background: var(--vrn-field) !important; }
+.vr-new .vrn-option[aria-pressed="true"] { background: var(--vr-accent-soft) !important; color: var(--vr-accent-dark) !important; }
 .vrn-option[aria-pressed="true"]::after { content: "\2713" / ""; }
 .vrn-option span { min-width: 0; overflow-wrap: anywhere; }
 .vrn-option small { display: block; font-size: 13px; }
 .vrn-days { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 10px 14px 0; }
 .vrn-days label { display: grid; gap: 4px; font-size: 13px; color: var(--vr-muted); }
-.vr-new .vrn-days input { width: 100%; min-width: 0; min-height: 44px; padding: 6px 10px; background: #1b1f24 !important; color: var(--vr-ink) !important; border: 1px solid var(--vr-edge); border-radius: 10px; }
-.vrn-panel-end { padding: 16px 24px 22px; border-top: 1px solid #262b32; }
+.vr-new .vrn-days input { width: 100%; min-width: 0; min-height: 44px; padding: 6px 10px; background: var(--vrn-field) !important; color: var(--vr-ink) !important; border: 1px solid var(--vr-edge); border-radius: 10px; }
+.vrn-panel-end { padding: 16px 24px 22px; border-top: 1px solid var(--vr-line); }
 .vr-new .vrn-panel-end .vr-btn { width: 100%; min-height: 48px; }
 
 /* Sections, one for each vehicle */
 .vr-new .vrn-section { display: grid; grid-template-columns: minmax(0, 1fr) auto 24px; gap: 4px 20px; align-items: center; width: 100%; height: auto; margin: 0; padding: 22px 24px; text-align: left; cursor: pointer; background: none !important; color: var(--vr-ink) !important; border: 0; border-radius: 18px; }
-.vrn-block { background: #121418; border-radius: 18px; margin-bottom: 10px; }
-.vrn-block:hover { background: #15181d; }
+.vrn-block { background: var(--vr-card); border-radius: 18px; margin-bottom: 10px; }
+.vrn-block:hover { background: var(--vrn-hover); }
 .vrn-section-name { font-family: "Funnel Display", "Segoe UI", sans-serif; font-size: 27px; font-weight: 500; line-height: 1.2; }
 .vrn-section .vrn-cost { font-size: 22px; }
 .vrn-section[aria-expanded="true"] .vrn-plus, .vrn-line[aria-expanded="true"] .vrn-plus { transform: rotate(45deg); }
 .vrn-rows { padding: 0 24px 12px; }
 .vrn-block .vrn-name { font-size: 19px; }
 .vrn-block .vrn-row .vrn-cost { font-size: 18px; }
-.vrn-block .vr-nofile { background: #1b1f24; }
+.vrn-block .vr-nofile { background: var(--vrn-field); }
 .vrn-top { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 24px 56px; align-items: end; margin: 44px 0 28px; }
 .vrn-total { font-family: "Funnel Display", "Segoe UI", sans-serif; font-size: clamp(44px, 7vw, 84px); line-height: 1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; margin-bottom: 10px; }
 .vrn-bars { display: flex; align-items: flex-end; gap: clamp(2px, .5vw, 7px); height: 110px; }
-.vrn-bars i { flex: 1 1 0; min-width: 0; background: #24282e; border-radius: 4px; }
-.vrn-bars .vrn-on { background: var(--vr-accent); }
+.vrn-bars i { flex: 1 1 0; min-width: 0; background: var(--vrn-no-bar); border-radius: 4px; }
+.vrn-bars .vrn-on { background: var(--vrn-bar); }
 .vrn-ends { display: flex; justify-content: space-between; font-size: 13px; margin-top: 8px; }
 .vrn-about { margin: 0 0 24px; overflow-wrap: anywhere; }
 .vrn-actions { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: center; margin-bottom: 18px; }
